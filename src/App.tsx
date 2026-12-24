@@ -47,6 +47,7 @@ const money = (amount: number) => `${new Intl.NumberFormat('vi-VN').format(amoun
 const normalize = (value: string) => value.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? 'Thiết bị gia dụng'
 const price = (p: Product) => Math.min(...(p.variants.some((v) => v.stock > 0) ? p.variants.filter((v) => v.stock > 0) : p.variants).map((v) => v.price))
+const assetUrl = (src: string) => src.startsWith('/') ? `${import.meta.env.BASE_URL}${src.slice(1)}` : src
 const photosByVariant: Record<string, Record<string, string>> = variantImages
 const variantPhoto = (p: Product, v: Variant) => photosByVariant[p.id]?.[v.id]
 const premium = catalog.flatMap((p) => {
@@ -73,14 +74,16 @@ function initialCart(): Line[] {
 
 function Image({ src, alt, className = '', eager = false, fallback }: { src: string; alt: string; className?: string; eager?: boolean; fallback?: string }) {
   const [failed, setFailed] = useState<{ src: string; fallback: boolean } | null>(null)
-  const currentSrc = failed?.src === src ? failed.fallback ? '' : fallback && fallback !== src ? fallback : '' : src
+  const resolvedSrc = assetUrl(src)
+  const resolvedFallback = fallback ? assetUrl(fallback) : undefined
+  const currentSrc = failed?.src === src ? failed.fallback ? '' : resolvedFallback && resolvedFallback !== resolvedSrc ? resolvedFallback : '' : resolvedSrc
   if (!currentSrc) return <div className={`grid place-content-center gap-2 bg-panel text-center text-sm text-muted ${className}`}><span className="mx-auto"><Icon name="box" /></span>Ảnh không khả dụng</div>
   return <img src={currentSrc} alt={alt} loading={eager ? 'eager' : 'lazy'} className={className} onError={() => setFailed({ src, fallback: failed?.src === src })} />
 }
 
 function Brand() {
   return <a href="#" className="inline-flex min-h-12 shrink-0 items-center gap-3" aria-label="Thuận Trang – Lotta Smart Home, về trang chủ">
-    <img src="/logo.webp" alt="" width="44" height="44" className="size-11 rounded-full bg-white" />
+    <img src={assetUrl('/logo.webp')} alt="" width="44" height="44" className="size-11 rounded-full bg-white" />
     <span className="grid leading-tight"><strong className="text-[18px] font-extrabold tracking-[-.025em]">Thuận Trang</strong><span className="mt-1 text-[12px] font-bold tracking-[.145em] text-lime">LOTTA SMART HOME</span></span>
   </a>
 }
@@ -435,7 +438,7 @@ export default function App() {
         setRecipient(next)
         setOrder(['Chào Thuận Trang – Lotta Smart Home, tôi muốn đặt hàng:', '', ...items.flatMap(({ p, v, quantity }) => [
           `• ${p.title} [${p.id}]${v.name ? ` – ${v.name}` : ''} × ${quantity}: ${money(v.price * quantity)}`,
-          `  Ảnh: ${new URL(p.images[0], window.location.origin).href}`,
+          `  Ảnh: ${new URL(assetUrl(p.images[0]), window.location.origin).href}`,
         ]), '', `Tạm tính: ${money(total)} (chưa gồm phí giao hàng)`, `Họ tên: ${next.name}`, `Điện thoại: ${next.phone}`, `Địa chỉ: ${next.address}`, ...(next.note ? [`Ghi chú: ${next.note}`] : []), '', 'Vui lòng xác nhận còn hàng, phí giao hàng và cách thanh toán.'].join('\n'))
         setCopyStatus('idle'); setView('send')
       }}>
