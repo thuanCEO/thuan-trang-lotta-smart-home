@@ -1,10 +1,26 @@
+@import url('https://fonts.googleapis.com/css2?family=Be+Vietnam+Pro:wght@400;500;600;700;800&display=swap');
 @import 'tailwindcss';
+
+@theme {
+  --font-sans: 'Be Vietnam Pro', Arial, sans-serif;
+  --color-base: #121512;
+  --color-panel: #1c201c;
+  --color-line: #353d34;
+  --color-ink: #f6f7f2;
+  --color-muted: #b9c2b6;
+  --color-lime: #c4fa78;
+}
 
 @layer base {
   html {
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    scroll-behavior: smooth;
+    color-scheme: dark;
   }
+
+  body { background: var(--color-base); }
+  button:not(:disabled), summary { cursor: pointer; }
 
   :where(a, button, input, select, textarea, summary, [role='button'], [role='tab']):focus-visible {
     outline: 2px solid currentColor;
@@ -12,6 +28,7 @@
   }
 
   @media (prefers-reduced-motion: reduce) {
+    html { scroll-behavior: auto; }
     *,
     *::before,
     *::after {
