@@ -246,7 +246,7 @@ function OrderSummary({ items, total }: { items: OrderItem[]; total: number }) {
     </ul>
     <div className="border-t border-line px-4 py-3">
       <div className="flex flex-wrap justify-between gap-2 font-extrabold"><span className="text-sm">Tạm tính</span><span className="text-lg text-lime">{money(total)}</span></div>
-      <p className="mt-1 text-sm text-muted">Chưa gồm phí giao hàng.</p>
+      <p className="mt-1 text-sm text-muted">Miễn phí vận chuyển toàn quốc.</p>
     </div>
   </section>
 }
@@ -263,7 +263,7 @@ export default function App() {
   const [status, setStatus] = useState('')
   const [order, setOrder] = useState('')
   const [recipient, setRecipient] = useState<Recipient>(emptyRecipient)
-  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'manual'>('idle')
   const orderRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -314,26 +314,12 @@ export default function App() {
         input.setSelectionRange(0, order.length)
         if (document.execCommand('copy')) {
           if (active instanceof HTMLElement) active.focus({ preventScroll: true })
-          setCopyStatus('copied')
-        return true
+          return true
         }
       } catch { /* fall back to the Clipboard API */ }
       if (active instanceof HTMLElement) active.focus({ preventScroll: true })
     }
-    try { await navigator.clipboard.writeText(order); setCopyStatus('copied'); return true } catch { setCopyStatus('manual'); return false }
-  }
-  async function shareOrder() {
-    if (typeof navigator.share === 'function') {
-      try {
-        await navigator.share({ title: 'Đơn hàng Thuận Trang – Lotta Smart Home', text: order })
-        clearOrderData()
-        setStatus('Đã chia sẻ đơn. Nếu chọn Zalo, hãy xác nhận gửi trong ứng dụng.')
-        return
-      } catch (error) {
-        if (error instanceof DOMException && error.name === 'AbortError') return
-      }
-    }
-    await copyOrder()
+    try { await navigator.clipboard.writeText(order); return true } catch { setCopyStatus('manual'); return false }
   }
   function clearOrderData() {
     setCart([])
@@ -344,8 +330,25 @@ export default function App() {
   }
   function openZaloWithOrder() {
     void copyOrder().then((copied) => {
-      if (copied) clearOrderData()
+      if (copied) {
+        clearOrderData()
+        setStatus('Đơn đã sao chép. Trong Zalo, dán vào chat Thuận Đỗ rồi nhấn Gửi.')
+      }
     })
+  }
+  async function shareOrder() {
+    try {
+      await navigator.share({ title: 'Đơn hàng Thuận Trang – Lotta Smart Home', text: order })
+      clearOrderData()
+      setStatus('Đã chia sẻ đơn. Nếu chọn Zalo, hãy xác nhận gửi trong ứng dụng.')
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      const copied = await copyOrder()
+      if (copied) {
+        clearOrderData()
+        window.location.assign(zalo)
+      }
+    }
   }
   function closeOrderFlow() {
     if (view === 'checkout' || view === 'send') clearOrderData()
@@ -457,7 +460,7 @@ export default function App() {
           <button className="min-h-11 px-1 text-sm text-muted hover:text-lime" aria-label={`Xóa ${item.p.title} ${item.v.name}`} onClick={() => change(item, 0)}>Xóa</button>
         </div>)}</div>
         <div className="mt-4 flex justify-between border-t border-line pt-5 font-extrabold"><span>Tạm tính</span><span className="text-lime">{money(total)}</span></div>
-        <p className="mt-2 text-sm text-muted">Chưa gồm phí giao hàng.</p>
+        <p className="mt-2 text-sm text-muted">Miễn phí vận chuyển toàn quốc.</p>
         <button className={`${accent} mt-5 w-full`} onClick={() => setView('checkout')}>Tiếp tục đặt hàng <Icon name="arrow" size={18} /></button>
       </> : <div className="py-6 text-center"><span className="inline-flex text-lime"><Icon name="cart" size={34} /></span><h3 className="mt-3 text-lg font-extrabold">Giỏ hàng đang trống</h3><a href="#san-pham" className={`${accent} mt-4`} onClick={() => setView(null)}>Chọn sản phẩm <Icon name="arrow" size={18} /></a></div>)}
       {view === 'checkout' && <form className="grid gap-5" onSubmit={(e) => {
@@ -470,7 +473,7 @@ export default function App() {
         setOrder(['ĐƠN ĐẶT HÀNG - THUẬN TRANG LOTTA SMART HOME', 'Gửi đến Zalo: Thuận Đỗ · 0333 888 257', '', ...items.flatMap(({ p, v, quantity }) => [
           `• ${p.title} [${p.id}]${v.name ? ` – ${v.name}` : ''} × ${quantity}: ${money(v.price * quantity)}`,
           `  Ảnh: ${new URL(assetUrl(p.images[0]), window.location.origin).href}`,
-        ]), '', `Tạm tính: ${money(total)} (chưa gồm phí giao hàng)`, `Họ tên: ${next.name}`, `Điện thoại: ${next.phone}`, `Địa chỉ: ${next.address}`, ...(next.note ? [`Ghi chú: ${next.note}`] : []), '', 'Vui lòng xác nhận còn hàng, phí giao hàng và cách thanh toán.'].join('\n'))
+        ]), '', `Tạm tính: ${money(total)}`, 'Phí vận chuyển: Miễn phí toàn quốc', `Họ tên: ${next.name}`, `Điện thoại: ${next.phone}`, `Địa chỉ: ${next.address}`, ...(next.note ? [`Ghi chú: ${next.note}`] : []), '', 'Vui lòng xác nhận còn hàng và cách thanh toán.'].join('\n'))
         setCopyStatus('idle'); setView('send')
       }}>
         <OrderProgress step={1} />
@@ -497,22 +500,20 @@ export default function App() {
               <p className="text-sm leading-6 break-words text-muted">{recipient.address}</p>
               {recipient.note && <p className="mt-1 text-sm leading-6 break-words text-muted">Ghi chú: {recipient.note}</p>}
             </section>
-            <section className="flex items-center gap-3 rounded-xl border border-line bg-base p-3" aria-label="Quét mã QR Zalo">
-              <Image src="/zalo-qr.png" alt="Mã QR liên hệ Zalo Thuận Đỗ" className="size-20 shrink-0 rounded-md bg-white" eager />
-              <div><h3 className="text-sm font-extrabold">Zalo Thuận Đỗ</h3><p className="mt-1 text-sm leading-5 text-muted">Quét mã hoặc mở chat<br />0333 888 257</p></div>
-            </section>
           </div>
         </div>
-        <div className="grid gap-3 border-t border-line pt-4">
-          <p className="text-sm leading-6 text-muted">Chọn <strong className="text-ink">Chia sẻ đơn</strong>, sau đó chọn Zalo và người nhận. Bạn vẫn cần xác nhận gửi trong Zalo. Nếu thiết bị không hỗ trợ chia sẻ, mở chat sẽ tự sao chép nội dung để dán.</p>
-          <div className="flex flex-wrap items-center gap-2.5">
-            <button className={`${accent} flex-1 sm:flex-none`} onClick={() => { void shareOrder() }}><Icon name="chat" size={18} />Chia sẻ đơn</button>
-            <a className={secondary} href={zalo} target="_blank" rel="noreferrer" onClick={openZaloWithOrder}>Mở Zalo & sao chép đơn <Icon name="diagonal" size={16} /></a>
-            <button className="min-h-11 px-2 text-sm font-bold text-muted hover:text-lime" onClick={copyOrder}>Sao chép đơn</button>
-            <button className="min-h-11 px-2 text-sm font-bold text-muted hover:text-lime" onClick={() => setView('checkout')}>Sửa thông tin</button>
-          </div>
-          <p role="status" className={copyStatus === 'idle' ? 'sr-only' : 'text-sm leading-6 text-muted'}>{copyStatus === 'copied' ? 'Đã sao chép đơn. Dán vào cuộc trò chuyện Zalo rồi nhấn Gửi.' : copyStatus === 'manual' ? 'Không thể tự sao chép. Chọn nội dung đơn bên dưới để sao chép thủ công.' : ''}</p>
+        <div className="grid justify-items-start gap-3 border-t border-line pt-4">
+          <p className="max-w-2xl text-sm leading-6 text-muted">Trên điện thoại, nhấn Đặt Hàng rồi chọn Zalo trong bảng chia sẻ. Chọn chat Thuận Đỗ · 0333 888 257; nội dung đơn sẽ được chuyển sang tin nhắn để kiểm tra và nhấn Gửi. Nếu bảng chia sẻ không khả dụng, đơn được sao chép và bạn cần dán thủ công trong Zalo.</p>
+          <p role="status" className={copyStatus === 'manual' ? 'text-sm leading-6 text-muted' : 'sr-only'}>{copyStatus === 'manual' ? 'Không thể tự sao chép. Chọn nội dung đơn bên dưới để sao chép thủ công.' : ''}</p>
           <textarea ref={orderRef} className={copyStatus === 'manual' ? `${field} mt-2 min-h-32` : 'sr-only'} tabIndex={copyStatus === 'manual' ? 0 : -1} readOnly value={order} aria-label="Nội dung đơn hàng để gửi qua Zalo" />
+          <a className={`${accent} w-full sm:w-auto`} href={zalo} target="_blank" rel="noreferrer" onClick={(event) => {
+            if (typeof navigator.share === 'function') {
+              event.preventDefault()
+              void shareOrder()
+            } else {
+              openZaloWithOrder()
+            }
+          }}><Icon name="chat" size={18} />Đặt Hàng <Icon name="diagonal" size={16} /></a>
         </div>
       </div>}
     </Modal>}
