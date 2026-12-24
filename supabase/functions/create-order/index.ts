@@ -16,8 +16,46 @@ type OrderItem = {
   imageUrl: string
 }
 
+type EmailNotificationStatus = 'sent' | 'not_configured' | 'failed'
+
 const json = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: corsHeaders })
+
+async function notifyStoreByEmail(orderCode: string, supabaseUrl: string): Promise<EmailNotificationStatus> {
+  const apiKey = Deno.env.get('RESEND_API_KEY')
+  const recipient = Deno.env.get('ORDERS_NOTIFICATION_EMAIL')
+  const sender = Deno.env.get('ORDERS_FROM_EMAIL')
+  if (!apiKey || !recipient || !sender) {
+    console.error('Order saved but email notification is not configured.')
+    return 'not_configured'
+  }
+
+  const projectRef = new URL(supabaseUrl).hostname.split('.')[0]
+  const dashboardUrl = `https://supabase.com/dashboard/project/${projectRef}/editor`
+  try {
+    const response = await fetch('https://api.resend.com/emails', {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${apiKey}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({
+        from: sender,
+        to: [recipient],
+        subject: `Đơn hàng mới ${orderCode}`,
+        text: `Có đơn hàng mới ${orderCode}.\n\nXem chi tiết trong Supabase Table Editor (bảng orders): ${dashboardUrl}\n\nEmail này chỉ chứa mã đơn; thông tin khách hàng vẫn được lưu trong Supabase.`,
+      }),
+    })
+    if (!response.ok) {
+      console.error('Order email notification failed:', response.status, await response.text())
+      return 'failed'
+    }
+    return 'sent'
+  } catch (error) {
+    console.error('Order email notification request failed:', error)
+    return 'failed'
+  }
+}
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
@@ -196,5 +234,7 @@ Deno.serve(async (request) => {
     return json(502, { error: 'Máy chủ chưa xác nhận được đơn hàng. Vui lòng thử lại.' })
   }
 
-  return json(200, { orderCode: rows[0].order_code })
+  const orderCode = rows[0].order_code
+  const notificationStatus = await notifyStoreByEmail(orderCode, supabaseUrl)
+  return json(200, { orderCode, notificationStatus })
 })

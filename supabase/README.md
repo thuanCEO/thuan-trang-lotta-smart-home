@@ -24,6 +24,22 @@ and limits each hashed client IP to 10 attempts per 10-minute window.
    URL and **publishable** key from Supabase Project Settings → API Keys. Add the
    same two `VITE_` variables to the Vercel project's Environment Variables,
    then redeploy.
+4. Create a Resend account and verify the inbox that should receive order alerts.
+   Add these secrets to Supabase Edge Functions (never to Vercel's `VITE_`
+   variables or the repository):
+
+   ```sh
+   supabase secrets set RESEND_API_KEY=re_... ORDERS_NOTIFICATION_EMAIL=you@example.com ORDERS_FROM_EMAIL="Thuận Trang <onboarding@resend.dev>"
+   supabase functions deploy create-order
+   ```
+
+   The Resend onboarding sender is for sending to the verified account email.
+   For other recipient addresses, verify a sending domain with Resend and set
+   `ORDERS_FROM_EMAIL` to an address on that domain. Email alerts contain only
+   the order code and a Supabase dashboard link; customer details remain in the
+   `orders` table. Orders are still saved if email delivery is unconfigured or
+   fails, and the checkout reports that status so the buyer can notify the shop
+   via Zalo.
 
 Supabase provides `SUPABASE_URL` and `SUPABASE_SERVICE_ROLE_KEY` to the deployed
 Edge Function. Never put the service role key in `.env.local`, Vercel frontend

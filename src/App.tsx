@@ -280,6 +280,7 @@ export default function App() {
   const [orderSaving, setOrderSaving] = useState(false)
   const [orderError, setOrderError] = useState('')
   const [orderCode, setOrderCode] = useState('')
+  const [emailNotificationStatus, setEmailNotificationStatus] = useState<'sent' | 'not_configured' | 'failed' | null>(null)
   const [orderKey, setOrderKey] = useState(() => crypto.randomUUID())
   const [activeBanner, setActiveBanner] = useState(0)
   const [bannerPaused, setBannerPaused] = useState(false)
@@ -331,6 +332,7 @@ export default function App() {
     setCopyStatus('idle')
     setOrderError('')
     setOrderCode('')
+    setEmailNotificationStatus(null)
     setOrderKey(crypto.randomUUID())
     setDetail(null)
     setView('checkout')
@@ -365,6 +367,7 @@ export default function App() {
     setCopyStatus('idle')
     setOrderError('')
     setOrderCode('')
+    setEmailNotificationStatus(null)
     setOrderKey(crypto.randomUUID())
     setView(null)
   }
@@ -555,6 +558,7 @@ export default function App() {
           })
           setRecipient(next)
           setOrderCode(saved.orderCode)
+          setEmailNotificationStatus(saved.notificationStatus)
           setOrder(['ĐƠN ĐẶT HÀNG - THUẬN TRANG LOTTA SMART HOME', `Mã đơn: ${saved.orderCode}`, 'Gửi đến Zalo: Thuận Đỗ · 0333 888 257', '', ...items.flatMap(({ p, v, quantity }) => [
             `• ${p.title} [${p.id}]${v.name ? ` – ${v.name}` : ''} × ${quantity}: ${money(v.price * quantity)}`,
             `  Ảnh: ${new URL(assetUrl(p.images[0]), window.location.origin).href}`,
@@ -585,7 +589,13 @@ export default function App() {
       </form>}
       {view === 'send' && <div className="grid gap-5">
         <OrderProgress step={2} />
-        <p role="status" className="rounded-lg border border-lime/30 bg-[#252d20] px-4 py-3 text-sm font-bold text-lime">Đơn {orderCode} đã được lưu để cửa hàng xác nhận.</p>
+        <p role="status" className={`rounded-lg border px-4 py-3 text-sm font-bold ${emailNotificationStatus === 'sent' ? 'border-lime/30 bg-[#252d20] text-lime' : 'border-amber-500/40 bg-amber-950/30 text-amber-200'}`}>
+          {emailNotificationStatus === 'sent'
+            ? `Đơn ${orderCode} đã lưu; cửa hàng đã được báo qua email.`
+            : emailNotificationStatus === 'failed'
+              ? `Đơn ${orderCode} đã lưu nhưng email báo cửa hàng chưa gửi được. Vui lòng nhắn Zalo để báo đơn ngay.`
+              : `Đơn ${orderCode} đã lưu nhưng email báo cửa hàng chưa được cấu hình. Vui lòng nhắn Zalo để báo đơn ngay.`}
+        </p>
         <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <OrderSummary items={items} total={total} />
           <div className="grid min-w-0 gap-3">

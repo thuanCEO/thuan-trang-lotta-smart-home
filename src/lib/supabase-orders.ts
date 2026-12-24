@@ -24,6 +24,7 @@ type SaveOrderInput = {
 
 type SavedOrder = {
   orderCode: string
+  notificationStatus: 'sent' | 'not_configured' | 'failed'
 }
 
 const supabaseUrl = import.meta.env.VITE_SUPABASE_URL?.replace(/\/$/, '')
@@ -60,5 +61,12 @@ export async function saveOrder(input: SaveOrderInput): Promise<SavedOrder> {
     throw new Error('Máy chủ chưa trả về mã đơn hợp lệ. Vui lòng thử lại.')
   }
 
-  return { orderCode: result.orderCode }
+  const notificationStatus = 'notificationStatus' in result
+    ? result.notificationStatus
+    : 'not_configured'
+  if (notificationStatus !== 'sent' && notificationStatus !== 'not_configured' && notificationStatus !== 'failed') {
+    throw new Error('Máy chủ trả về trạng thái thông báo không hợp lệ. Vui lòng liên hệ cửa hàng.')
+  }
+
+  return { orderCode: result.orderCode, notificationStatus }
 }
