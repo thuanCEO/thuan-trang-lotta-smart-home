@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import catalog from './catalog.json'
 import variantImages from './variant-images.json'
+import { saveOrder } from './lib/supabase-orders'
 
 const icons = {
   search: <><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></>,
@@ -123,7 +124,7 @@ function OrderProgress({ step }: { step: 1 | 2 }) {
   </ol>
 }
 
-function Detail({ product, initialVariant, add }: { product: Product; initialVariant?: string; add: (p: Product, v: Variant) => void }) {
+function Detail({ product, initialVariant, add, buyNow }: { product: Product; initialVariant?: string; add: (p: Product, v: Variant) => void; buyNow: (p: Product, v: Variant) => void }) {
   const [selected, setSelected] = useState(() => initialVariant ?? product.variants.find((v) => v.stock > 0)?.id ?? product.variants[0].id)
   const [photo, setPhoto] = useState(0)
   const v = product.variants.find((v) => v.id === selected)!
@@ -142,7 +143,10 @@ function Detail({ product, initialVariant, add }: { product: Product; initialVar
         <p className="mt-3 text-sm text-muted">Mã sản phẩm: {product.sku || product.id}</p>
         <p className="my-4 text-2xl font-extrabold text-lime" aria-live="polite">{money(v.price)}</p>
         {v.name && <label className="mb-4 grid min-w-0 gap-2 text-sm font-semibold">Phân loại<select className={`${field} min-w-0 truncate`} value={selected} onChange={(e) => { setSelected(e.target.value); setPhoto(0) }}>{product.variants.map((option) => <option key={option.id} value={option.id}>{option.name || 'Tiêu chuẩn'} · {money(option.price)}{option.stock ? '' : ' (Hết hàng)'}</option>)}</select></label>}
-        <button disabled={!v.stock} className={`${accent} w-full disabled:opacity-55`} onClick={() => add(product, v)}><Icon name="cart" size={19} />{v.stock ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}</button>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <button disabled={!v.stock} className={`${accent} w-full disabled:opacity-55`} onClick={() => buyNow(product, v)}><Icon name="arrow" size={18} />{v.stock ? 'Mua ngay' : 'Tạm hết hàng'}</button>
+          <button disabled={!v.stock} className={`${secondary} w-full disabled:opacity-55`} onClick={() => add(product, v)}><Icon name="cart" size={19} />{v.stock ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}</button>
+        </div>
       </div>
     </div>
     {product.description && <div className="mt-7 border-t border-line pt-6"><h3 className="mb-3 text-lg font-extrabold">Mô tả sản phẩm</h3><p className="whitespace-pre-line break-words text-sm leading-7 text-muted">{product.description}</p></div>}
@@ -273,6 +277,10 @@ export default function App() {
   const [order, setOrder] = useState('')
   const [recipient, setRecipient] = useState<Recipient>(emptyRecipient)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'manual'>('idle')
+  const [orderSaving, setOrderSaving] = useState(false)
+  const [orderError, setOrderError] = useState('')
+  const [orderCode, setOrderCode] = useState('')
+  const [orderKey, setOrderKey] = useState(() => crypto.randomUUID())
   const [activeBanner, setActiveBanner] = useState(0)
   const [bannerPaused, setBannerPaused] = useState(false)
   const orderRef = useRef<HTMLTextAreaElement>(null)
@@ -315,6 +323,18 @@ export default function App() {
     setDetail(null)
     setStatus('Đã thêm sản phẩm vào giỏ hàng.')
   }
+  function buyNow(p: Product, v: Variant) {
+    if (!v.stock) return
+    setCart([{ productId: p.id, variantId: v.id, quantity: 1 }])
+    setRecipient(emptyRecipient)
+    setOrder('')
+    setCopyStatus('idle')
+    setOrderError('')
+    setOrderCode('')
+    setOrderKey(crypto.randomUUID())
+    setDetail(null)
+    setView('checkout')
+  }
   function showProduct(product: Product, variant?: Variant) {
     setDetail({ product, variant: variant?.id })
   }
@@ -343,6 +363,9 @@ export default function App() {
     setRecipient(emptyRecipient)
     setOrder('')
     setCopyStatus('idle')
+    setOrderError('')
+    setOrderCode('')
+    setOrderKey(crypto.randomUUID())
     setView(null)
   }
   function openZaloWithOrder() {
@@ -491,7 +514,7 @@ export default function App() {
     <a href={zalo} target="_blank" rel="noreferrer" className="fixed right-4 bottom-4 z-20 grid size-[54px] place-items-center rounded-full border-2 border-[#91bcff] bg-[#075ac7] text-sm font-extrabold text-white shadow-lg hover:bg-[#084996] sm:right-6 sm:bottom-6" aria-label="Nhắn Zalo cho Thuận Trang">Zalo</a>
     <div role="status" className="pointer-events-none fixed bottom-5 left-5 z-30 max-w-[calc(100%-6rem)]">{status && <span className="flex items-center gap-2 rounded-lg border border-[#526241] bg-panel px-4 py-3 text-sm font-bold shadow-xl"><span className="text-lime"><Icon name="check" size={18} /></span>{status}</span>}</div>
 
-    {detail && <Modal title="Chi tiết sản phẩm" close={() => setDetail(null)}><Detail key={detail.product.id} product={detail.product} initialVariant={detail.variant} add={add} /></Modal>}
+    {detail && <Modal title="Chi tiết sản phẩm" close={() => setDetail(null)}><Detail key={detail.product.id} product={detail.product} initialVariant={detail.variant} add={add} buyNow={buyNow} /></Modal>}
     {view && <Modal title={view === 'cart' ? 'Giỏ hàng của bạn' : view === 'checkout' ? 'Thông tin đặt hàng' : view === 'contact' ? 'Liên hệ qua Zalo' : 'Gửi đơn qua Zalo'} close={closeOrderFlow} wide={view === 'checkout' || view === 'send'}>
       {view === 'contact' && <div className="grid justify-items-center gap-4 text-center"><p className="text-sm text-muted">Quét mã QR bằng Zalo để tìm Thuận Đỗ · 0333 888 257.</p><Image src="/zalo-qr.png" alt="Mã QR liên hệ Zalo Thuận Đỗ" className="aspect-square w-full max-w-60 rounded-lg bg-white" eager /><a href={zalo} target="_blank" rel="noreferrer" className={accent}><Icon name="chat" size={18} />Mở Zalo <Icon name="diagonal" size={16} /></a></div>}
       {view === 'cart' && (items.length ? <>
@@ -507,34 +530,62 @@ export default function App() {
         <p className="mt-2 text-sm text-muted">Miễn phí vận chuyển toàn quốc.</p>
         <button className={`${accent} mt-5 w-full`} onClick={() => setView('checkout')}>Tiếp tục đặt hàng <Icon name="arrow" size={18} /></button>
       </> : <div className="py-6 text-center"><span className="inline-flex text-lime"><Icon name="cart" size={34} /></span><h3 className="mt-3 text-lg font-extrabold">Giỏ hàng đang trống</h3><a href="#san-pham" className={`${accent} mt-4`} onClick={() => setView(null)}>Chọn sản phẩm <Icon name="arrow" size={18} /></a></div>)}
-      {view === 'checkout' && <form className="grid gap-5" onSubmit={(e) => {
+      {view === 'checkout' && <form className="grid gap-5" onSubmit={async (e) => {
         e.preventDefault()
-        if (!items.length) return
+        if (!items.length || orderSaving) return
         const data = new FormData(e.currentTarget)
         const value = (key: string) => String(data.get(key) ?? '').trim()
         const next = { name: value('name'), phone: value('phone'), address: value('address'), note: value('note') }
-        setRecipient(next)
-        setOrder(['ĐƠN ĐẶT HÀNG - THUẬN TRANG LOTTA SMART HOME', 'Gửi đến Zalo: Thuận Đỗ · 0333 888 257', '', ...items.flatMap(({ p, v, quantity }) => [
-          `• ${p.title} [${p.id}]${v.name ? ` – ${v.name}` : ''} × ${quantity}: ${money(v.price * quantity)}`,
-          `  Ảnh: ${new URL(assetUrl(p.images[0]), window.location.origin).href}`,
-        ]), '', `Tạm tính: ${money(total)}`, 'Phí vận chuyển: Miễn phí toàn quốc', `Họ tên: ${next.name}`, `Điện thoại: ${next.phone}`, `Địa chỉ: ${next.address}`, ...(next.note ? [`Ghi chú: ${next.note}`] : []), '', 'Vui lòng xác nhận còn hàng và cách thanh toán.'].join('\n'))
-        setCopyStatus('idle'); setView('send')
+        setOrderSaving(true)
+        setOrderError('')
+        try {
+          const saved = await saveOrder({
+            idempotencyKey: orderKey,
+            recipient: next,
+            website: value('website'),
+            items: items.map(({ p, v, quantity }) => ({
+              productId: p.id,
+              variantId: v.id,
+              name: p.title,
+              variantName: v.name,
+              quantity,
+              unitPrice: v.price,
+              imageUrl: new URL(assetUrl(p.images[0]), window.location.origin).href,
+            })),
+          })
+          setRecipient(next)
+          setOrderCode(saved.orderCode)
+          setOrder(['ĐƠN ĐẶT HÀNG - THUẬN TRANG LOTTA SMART HOME', `Mã đơn: ${saved.orderCode}`, 'Gửi đến Zalo: Thuận Đỗ · 0333 888 257', '', ...items.flatMap(({ p, v, quantity }) => [
+            `• ${p.title} [${p.id}]${v.name ? ` – ${v.name}` : ''} × ${quantity}: ${money(v.price * quantity)}`,
+            `  Ảnh: ${new URL(assetUrl(p.images[0]), window.location.origin).href}`,
+          ]), '', `Tạm tính: ${money(total)}`, 'Phí vận chuyển: Miễn phí toàn quốc', `Họ tên: ${next.name}`, `Điện thoại: ${next.phone}`, `Địa chỉ: ${next.address}`, ...(next.note ? [`Ghi chú: ${next.note}`] : []), '', 'Vui lòng xác nhận còn hàng và cách thanh toán.'].join('\n'))
+          setCopyStatus('idle')
+          setView('send')
+          setStatus(`Đã lưu đơn ${saved.orderCode}. Bạn có thể tiếp tục gửi qua Zalo.`)
+        } catch (error) {
+          setOrderError(error instanceof Error ? error.message : 'Không thể lưu đơn hàng. Vui lòng thử lại.')
+        } finally {
+          setOrderSaving(false)
+        }
       }}>
         <OrderProgress step={1} />
         <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <div className="grid min-w-0 content-start gap-4 rounded-xl border border-line bg-[#171b17] p-4 sm:p-5">
-            <div><h3 className="text-[1rem] font-extrabold text-ink">Thông tin nhận hàng</h3><p className="mt-1 text-sm leading-5 text-muted">Nhập thông tin để cửa hàng xác nhận đơn và giao hàng. Thông tin chỉ giữ trong tab hiện tại, không lưu vào trình duyệt.</p></div>
+            <div><h3 className="text-[1rem] font-extrabold text-ink">Thông tin nhận hàng</h3><p className="mt-1 text-sm leading-5 text-muted">Thông tin và đơn hàng sẽ được lưu trên hệ thống để cửa hàng xác nhận và giao hàng.</p></div>
             <label className="grid gap-2 text-sm font-bold">Họ và tên<input className={field} name="name" defaultValue={recipient.name} autoComplete="name" placeholder="Ví dụ: Nguyễn Văn A" required pattern=".*\S.*" /></label>
             <label className="grid gap-2 text-sm font-bold">Số điện thoại<input className={field} name="phone" defaultValue={recipient.phone} type="tel" inputMode="tel" autoComplete="tel" placeholder="Ví dụ: 0901 234 567" required pattern="\+?[0-9][0-9 .\-]{7,18}[0-9]" /></label>
             <label className="grid gap-2 text-sm font-bold">Địa chỉ nhận hàng<input className={field} name="address" defaultValue={recipient.address} autoComplete="street-address" placeholder="Số nhà, đường, phường/xã, tỉnh/thành" required pattern=".*\S.*" /></label>
             <label className="grid gap-2 text-sm font-bold">Ghi chú <span className="sr-only">(không bắt buộc)</span><textarea className={field} name="note" defaultValue={recipient.note} placeholder="Không bắt buộc" rows={2} /></label>
+            <label aria-hidden="true" className="absolute -left-[10000px] top-auto h-px w-px overflow-hidden">Website<input name="website" tabIndex={-1} autoComplete="off" /></label>
+            {orderError && <p role="alert" className="rounded-lg border border-red-500/40 bg-red-950/30 p-3 text-sm text-red-200">{orderError}</p>}
           </div>
           <OrderSummary items={items} total={total} />
         </div>
-        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4"><button type="button" className={secondary} onClick={() => setView('cart')}>Về giỏ hàng</button><button className={accent}>Xem lại đơn <Icon name="arrow" size={18} /></button></div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4"><button type="button" className={secondary} disabled={orderSaving} onClick={() => setView('cart')}>Về giỏ hàng</button><button disabled={orderSaving} className={`${accent} disabled:cursor-wait disabled:opacity-60`}>{orderSaving ? 'Đang lưu đơn...' : orderCode ? 'Cập nhật đơn' : 'Lưu đơn & xem lại'} {!orderSaving && <Icon name="arrow" size={18} />}</button></div>
       </form>}
       {view === 'send' && <div className="grid gap-5">
         <OrderProgress step={2} />
+        <p role="status" className="rounded-lg border border-lime/30 bg-[#252d20] px-4 py-3 text-sm font-bold text-lime">Đơn {orderCode} đã được lưu để cửa hàng xác nhận.</p>
         <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <OrderSummary items={items} total={total} />
           <div className="grid min-w-0 gap-3">
