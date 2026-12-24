@@ -22,6 +22,8 @@ const icons = {
   plus: <path d="M12 5v14M5 12h14"/>,
   minus: <path d="M5 12h14"/>,
   check: <path d="m5 12 4 4L19 6"/>,
+  pause: <path d="M9 5v14m6-14v14"/>,
+  play: <path d="m9 5 10 7-10 7Z"/>,
   menu: <path d="M4 6h16M4 12h16M4 18h16"/>,
   qr: <><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0v3h3v4m4-7v7m-7 0h1"/><path d="M6 6h1m10 0h1M6 17h1"/></>,
 }
@@ -38,6 +40,8 @@ const categories = [
 type Product = typeof catalog[number]
 type Variant = Product['variants'][number]
 type Line = { productId: string; variantId: string; quantity: number }
+type OrderItem = Line & { p: Product; v: Variant }
+type Recipient = { name: string; phone: string; address: string; note: string }
 const zalo = 'https://zalo.me/0333888257'
 const money = (amount: number) => `${new Intl.NumberFormat('vi-VN').format(amount)} ₫`
 const normalize = (value: string) => value.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -91,7 +95,10 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
     document.body.style.overflow = 'hidden'
     return () => { dialog.close(); document.body.style.overflow = prev }
   }, [])
-  useEffect(() => { heading.current?.focus() }, [title])
+  useEffect(() => {
+    if (ref.current) ref.current.scrollTop = 0
+    heading.current?.focus({ preventScroll: true })
+  }, [title])
   return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={(e) => { e.preventDefault(); close() }} onClick={(e) => { if (e.target === e.currentTarget) close() }} className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl border border-line bg-panel text-ink shadow-2xl backdrop:bg-black/75">
     <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-line bg-panel px-5 py-2 sm:px-7">
       <h2 ref={heading} tabIndex={-1} id="dialog-title" className="text-xl font-extrabold">{title}</h2><button className="grid size-11 place-items-center rounded-lg hover:bg-base" onClick={close} aria-label="Đóng"><Icon name="close" /></button>
@@ -142,9 +149,13 @@ function ProductCard({ product, open, quick }: { product: Product; open: () => v
   </article>
 }
 
-function PremiumBanner({ open }: { open: (product: Product, variant: Variant) => void }) {
+function PremiumBanner({ open, blocked }: { open: (product: Product, variant: Variant) => void; blocked: boolean }) {
+  const region = useRef<HTMLElement>(null)
   const track = useRef<HTMLDivElement>(null)
+  const lastInteraction = useRef(0)
   const [edges, setEdges] = useState({ start: true, end: false })
+  const [playing, setPlaying] = useState(true)
+  const [reduced, setReduced] = useState(false)
   function update() {
     const el = track.current
     if (el) setEdges({ start: el.scrollLeft < 3, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 3 })
@@ -156,21 +167,44 @@ function PremiumBanner({ open }: { open: (product: Product, variant: Variant) =>
     observer.observe(el)
     return () => observer.disconnect()
   }, [])
+  useEffect(() => {
+    const media = window.matchMedia('(prefers-reduced-motion: reduce)')
+    function sync() { setReduced(media.matches) }
+    sync()
+    media.addEventListener('change', sync)
+    return () => media.removeEventListener('change', sync)
+  }, [])
+  useEffect(() => {
+    const section = region.current
+    const el = track.current
+    if (!section || !el || !playing || reduced || blocked) return
+    let visible = false
+    const observer = new IntersectionObserver(([entry]) => { visible = entry.isIntersecting }, { threshold: 0.45 })
+    observer.observe(el)
+    const timer = window.setInterval(() => {
+      if (!visible || document.hidden || section.matches(':hover, :focus-within') || Date.now() - lastInteraction.current < 5500) return
+      if (el.scrollLeft + el.clientWidth >= el.scrollWidth - 3) el.scrollTo({ left: 0, behavior: 'instant' })
+      else el.scrollBy({ left: (el.firstElementChild?.getBoundingClientRect().width ?? el.clientWidth) + 16 })
+    }, 5500)
+    return () => { observer.disconnect(); window.clearInterval(timer) }
+  }, [playing, reduced, blocked])
   function move(direction: number) {
     const el = track.current
     if (!el) return
+    lastInteraction.current = Date.now()
     const card = el.firstElementChild?.getBoundingClientRect().width ?? el.clientWidth
     el.scrollBy({ left: (card + 16) * direction })
   }
-  return <section className={`${shell} pt-10 sm:pt-12`} aria-labelledby="premium-heading">
-    <div className="mb-4 flex items-end justify-between gap-3 sm:gap-4">
+  return <section ref={region} className={`${shell} pt-10 sm:pt-12`} aria-labelledby="premium-heading">
+    <div className="mb-4 flex flex-wrap items-end justify-between gap-3 sm:gap-4">
       <div><p className="mb-2 text-[12px] font-extrabold tracking-[.16em] text-lime">TUYỂN CHỌN TỪ LOTTA</p><h2 id="premium-heading" className="text-[26px] leading-tight font-extrabold tracking-[-.035em] sm:text-[38px]">Bộ sưu tập cao cấp</h2></div>
       <div className="flex shrink-0 gap-2">
+        {!reduced && <button aria-label={playing ? 'Tạm dừng tự lướt' : 'Bật tự lướt'} aria-controls="premium-track" onClick={() => setPlaying(!playing)} className="grid size-11 place-items-center rounded-full border border-line hover:border-lime hover:text-lime"><Icon name={playing ? 'pause' : 'play'} size={18} /></button>}
         <button aria-label="Sản phẩm cao cấp trước" aria-controls="premium-track" disabled={edges.start} onClick={() => move(-1)} className="grid size-11 place-items-center rounded-full border border-line hover:border-lime enabled:hover:text-lime disabled:text-muted"><span className="rotate-180"><Icon name="arrow" size={19} /></span></button>
         <button aria-label="Sản phẩm cao cấp tiếp theo" aria-controls="premium-track" disabled={edges.end} onClick={() => move(1)} className="grid size-11 place-items-center rounded-full border border-line hover:border-lime enabled:hover:text-lime disabled:text-muted"><Icon name="arrow" size={19} /></button>
       </div>
     </div>
-    <div id="premium-track" ref={track} onScroll={update} className="flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-px py-1 [scrollbar-width:none]">
+    <div id="premium-track" ref={track} onScroll={update} onPointerDown={() => { lastInteraction.current = Date.now() }} className="flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-px py-1 [scrollbar-width:none] motion-reduce:scroll-auto">
       {premium.map(({ p, v }, i) => <article key={p.id} className="grid min-h-[230px] w-[91%] shrink-0 snap-start grid-cols-[minmax(0,1fr)_minmax(0,.8fr)] overflow-hidden rounded-2xl border border-[#3f513c] bg-[linear-gradient(125deg,#253324,#151c15)] sm:w-[74%] lg:w-[calc((100%-1rem)/2)]">
         <div className="flex min-w-0 flex-col items-start justify-center gap-2.5 p-3.5 sm:p-6">
           <p className="text-[12px] font-extrabold tracking-wide text-lime">{String(i + 1).padStart(2, '0')} / {String(premium.length).padStart(2, '0')}</p>
@@ -186,6 +220,30 @@ function PremiumBanner({ open }: { open: (product: Product, variant: Variant) =>
   </section>
 }
 
+function OrderSummary({ items, total }: { items: OrderItem[]; total: number }) {
+  const units = items.reduce((sum, { quantity }) => sum + quantity, 0)
+  return <section aria-label="Tóm tắt đơn hàng" className="min-w-0 overflow-hidden rounded-xl border border-line bg-base">
+    <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
+      <h3 className="text-base font-extrabold">Sản phẩm đã chọn</h3>
+      <span className="text-sm text-muted">{units} sản phẩm</span>
+    </div>
+    <ul className="max-h-72 divide-y divide-line overflow-y-auto px-4">
+      {items.map(({ p, v, quantity }) => <li key={`${p.id}-${v.id}`} className="flex gap-3 py-3">
+        <Image src={variantPhoto(p, v) || p.images[0]} alt="" className="size-14 shrink-0 rounded-md bg-white object-contain sm:size-16" />
+        <div className="min-w-0 flex-1">
+          <p className="text-sm leading-5 font-bold break-words">{p.title}</p>
+          <p className="mt-1 text-sm text-muted">{v.name ? `${v.name} · ` : ''}SL: {quantity}</p>
+          <p className="mt-1 text-sm font-extrabold text-lime">{money(v.price * quantity)}</p>
+        </div>
+      </li>)}
+    </ul>
+    <div className="border-t border-line px-4 py-3">
+      <div className="flex flex-wrap justify-between gap-2 font-extrabold"><span className="text-sm">Tạm tính</span><span className="text-lg text-lime">{money(total)}</span></div>
+      <p className="mt-1 text-sm text-muted">Chưa gồm phí giao hàng.</p>
+    </div>
+  </section>
+}
+
 export default function App() {
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
@@ -197,6 +255,7 @@ export default function App() {
   const [menu, setMenu] = useState(false)
   const [status, setStatus] = useState('')
   const [order, setOrder] = useState('')
+  const [recipient, setRecipient] = useState<Recipient>({ name: '', phone: '', address: '', note: '' })
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
   const orderRef = useRef<HTMLTextAreaElement>(null)
 
@@ -310,7 +369,7 @@ export default function App() {
         </div>
       </div>
 
-      <PremiumBanner open={showProduct} />
+      <PremiumBanner open={showProduct} blocked={!!detail || !!view} />
 
       <section id="danh-muc" className={`${shell} scroll-mt-20 pt-11 pb-10 sm:pt-13 lg:scroll-mt-24`} aria-labelledby="category-heading">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
@@ -366,28 +425,53 @@ export default function App() {
         <p className="mt-2 text-sm text-muted">Chưa gồm phí giao hàng.</p>
         <button className={`${accent} mt-5 w-full`} onClick={() => setView('checkout')}>Tiếp tục đặt hàng <Icon name="arrow" size={18} /></button>
       </> : <div className="py-6 text-center"><span className="inline-flex text-lime"><Icon name="cart" size={34} /></span><h3 className="mt-3 text-lg font-extrabold">Giỏ hàng đang trống</h3><a href="#san-pham" className={`${accent} mt-4`} onClick={() => setView(null)}>Chọn sản phẩm <Icon name="arrow" size={18} /></a></div>)}
-      {view === 'checkout' && <form className="grid gap-4" onSubmit={(e) => {
+      {view === 'checkout' && <form className="grid gap-5" onSubmit={(e) => {
         e.preventDefault()
         if (!items.length) return
         const data = new FormData(e.currentTarget)
         const value = (key: string) => String(data.get(key) ?? '').trim()
-        setOrder(['Chào Thuận Trang – Lotta Smart Home, tôi muốn đặt hàng:', '', ...items.map(({ p, v, quantity }) => `• ${p.title} [${p.id}]${v.name ? ` – ${v.name}` : ''} × ${quantity}: ${money(v.price * quantity)}`), '', `Tạm tính: ${money(total)} (chưa gồm phí giao hàng)`, `Họ tên: ${value('name')}`, `Điện thoại: ${value('phone')}`, `Địa chỉ: ${value('address')}`, ...(value('note') ? [`Ghi chú: ${value('note')}`] : []), '', 'Vui lòng xác nhận còn hàng, phí giao hàng và cách thanh toán.'].join('\n'))
+        const next = { name: value('name'), phone: value('phone'), address: value('address'), note: value('note') }
+        setRecipient(next)
+        setOrder(['Chào Thuận Trang – Lotta Smart Home, tôi muốn đặt hàng:', '', ...items.flatMap(({ p, v, quantity }) => [
+          `• ${p.title} [${p.id}]${v.name ? ` – ${v.name}` : ''} × ${quantity}: ${money(v.price * quantity)}`,
+          `  Ảnh: ${new URL(variantPhoto(p, v) || p.images[0], window.location.origin).href}`,
+        ]), '', `Tạm tính: ${money(total)} (chưa gồm phí giao hàng)`, `Họ tên: ${next.name}`, `Điện thoại: ${next.phone}`, `Địa chỉ: ${next.address}`, ...(next.note ? [`Ghi chú: ${next.note}`] : []), '', 'Vui lòng xác nhận còn hàng, phí giao hàng và cách thanh toán.'].join('\n'))
         setCopyStatus('idle'); setView('send')
       }}>
-        <p className="text-sm leading-6 text-muted">Cửa hàng sẽ xác nhận đơn, phí giao hàng và phương thức thanh toán trên Zalo. Website không thu tiền trực tuyến.</p>
-        <label className="grid gap-2 text-sm font-bold">Họ và tên <input className={field} name="name" autoComplete="name" required pattern=".*\S.*" /></label>
-        <label className="grid gap-2 text-sm font-bold">Số điện thoại <input className={field} name="phone" type="tel" autoComplete="tel" required pattern="\+?[0-9][0-9 .\-]{7,18}[0-9]" /></label>
-        <label className="grid gap-2 text-sm font-bold">Địa chỉ nhận hàng <input className={field} name="address" autoComplete="street-address" required pattern=".*\S.*" /></label>
-        <label className="grid gap-2 text-sm font-bold">Ghi chú (không bắt buộc) <textarea className={field} name="note" rows={2} /></label>
-        <div className="flex justify-between border-t border-line pt-4 font-extrabold"><span>Tạm tính</span><span className="text-lime">{money(total)}</span></div>
-        <div className="flex flex-wrap gap-3"><button type="button" className={secondary} onClick={() => setView('cart')}>Về giỏ hàng</button><button className={accent}>Chuẩn bị đơn Zalo <Icon name="arrow" size={18} /></button></div>
+        <div className="grid items-start gap-5 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          <div className="grid min-w-0 gap-3.5">
+            <h3 className="text-base font-extrabold">Thông tin nhận hàng</h3>
+            <label className="grid gap-2 text-sm font-bold">Họ và tên <input className={field} name="name" defaultValue={recipient.name} autoComplete="name" required pattern=".*\S.*" /></label>
+            <label className="grid gap-2 text-sm font-bold">Số điện thoại <input className={field} name="phone" defaultValue={recipient.phone} type="tel" autoComplete="tel" required pattern="\+?[0-9][0-9 .\-]{7,18}[0-9]" /></label>
+            <label className="grid gap-2 text-sm font-bold">Địa chỉ nhận hàng <input className={field} name="address" defaultValue={recipient.address} autoComplete="street-address" required pattern=".*\S.*" /></label>
+            <label className="grid gap-2 text-sm font-bold">Ghi chú <span className="sr-only">(không bắt buộc)</span><textarea className={field} name="note" defaultValue={recipient.note} placeholder="Không bắt buộc" rows={2} /></label>
+          </div>
+          <OrderSummary items={items} total={total} />
+        </div>
+        <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4"><button type="button" className={secondary} onClick={() => setView('cart')}>Về giỏ hàng</button><button className={accent}>Xem lại đơn <Icon name="arrow" size={18} /></button></div>
       </form>}
-      {view === 'send' && <div className="grid gap-4">
-        <p className="text-sm leading-6 text-muted">Bấm <strong className="text-ink">Sao chép đơn & mở Zalo</strong>, sau đó dán nội dung vào khung chat với <strong className="text-ink">0333 888 257</strong> và bấm <strong className="text-ink">Gửi</strong> trong Zalo.</p>
-        <textarea ref={orderRef} className={`${field} min-h-28 sm:min-h-40`} readOnly value={order} aria-label="Nội dung đơn hàng để gửi qua Zalo" />
-        <div className="flex flex-wrap gap-3"><a className={`${accent} w-full sm:w-auto`} href={zalo} target="_blank" rel="noreferrer" onClick={() => { void copyOrder() }}><Icon name="chat" size={18} />Sao chép đơn & mở Zalo <Icon name="diagonal" size={16} /></a><button className={secondary} onClick={copyOrder}>Chỉ sao chép đơn</button></div>
-        <p role="status" className="text-sm leading-6 text-muted">{copyStatus === 'copied' ? 'Đã sao chép đơn. Dán và gửi trong Zalo để cửa hàng nhận được.' : copyStatus === 'manual' ? 'Trình duyệt không cho phép sao chép. Hãy nhấn giữ hoặc chọn nội dung đơn để sao chép thủ công.' : 'Đơn chưa được gửi. Zalo yêu cầu khách xác nhận gửi trong khung chat.'}</p>
-        <details className="rounded-lg border border-line px-3"><summary className="min-h-11 content-center text-sm font-semibold">Không mở được? Quét mã QR Zalo</summary><Image src="/zalo-qr.png" alt="Mã QR liên hệ Zalo Thuận Đỗ" className="mb-3 aspect-square w-full max-w-44 rounded-md bg-white" /></details>
+      {view === 'send' && <div className="grid gap-5">
+        <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          <OrderSummary items={items} total={total} />
+          <div className="grid min-w-0 gap-3">
+            <section className="rounded-xl border border-line px-4 py-3" aria-label="Người nhận">
+              <h3 className="text-base font-extrabold">Người nhận</h3>
+              <p className="mt-2 text-sm leading-6 break-words">{recipient.name} · {recipient.phone}</p>
+              <p className="text-sm leading-6 break-words text-muted">{recipient.address}</p>
+              {recipient.note && <p className="mt-1 text-sm leading-6 break-words text-muted">Ghi chú: {recipient.note}</p>}
+            </section>
+            <section className="flex items-center gap-3 rounded-xl border border-line px-3 py-3" aria-label="Quét mã QR Zalo">
+              <Image src="/zalo-qr.png" alt="Mã QR liên hệ Zalo Thuận Đỗ" className="size-24 shrink-0 rounded-md bg-white sm:size-22" eager />
+              <div><h3 className="text-sm font-extrabold">Quét mã QR Zalo</h3><p className="mt-1 text-sm leading-5 text-muted">Thuận Đỗ<br />0333 888 257</p></div>
+            </section>
+          </div>
+        </div>
+        <div className="border-t border-line pt-4">
+          <p className="mb-3 text-sm leading-6 text-muted">Đặt hàng sẽ sao chép đơn kèm link ảnh và mở Zalo. Sau đó, dán đơn vào khung chat và bấm <strong className="text-ink">Gửi</strong>.</p>
+          <div className="flex flex-wrap gap-3"><a className={`${accent} min-w-36 flex-1 sm:flex-none`} href={zalo} target="_blank" rel="noreferrer" onClick={() => { void copyOrder() }}><Icon name="chat" size={18} />Đặt hàng <Icon name="diagonal" size={16} /></a><button className={secondary} onClick={copyOrder}>Sao chép đơn</button><button className="min-h-11 px-2 text-sm font-bold text-muted hover:text-lime" onClick={() => setView('checkout')}>Sửa thông tin</button></div>
+          <p role="status" className={copyStatus === 'idle' ? 'sr-only' : 'mt-3 text-sm leading-6 text-muted'}>{copyStatus === 'copied' ? 'Đã sao chép đơn. Dán và gửi trong Zalo để cửa hàng nhận được.' : copyStatus === 'manual' ? 'Trình duyệt không cho phép tự sao chép. Chọn nội dung bên dưới để sao chép thủ công.' : ''}</p>
+          <textarea ref={orderRef} className={copyStatus === 'manual' ? `${field} mt-2 min-h-32` : 'sr-only'} tabIndex={copyStatus === 'manual' ? 0 : -1} readOnly value={order} aria-label="Nội dung đơn hàng để gửi qua Zalo" />
+        </div>
       </div>}
     </Modal>}
   </div>
