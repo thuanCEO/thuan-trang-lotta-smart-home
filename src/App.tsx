@@ -13,7 +13,9 @@ const icons = {
   shower: <><path d="M5 20V8a4 4 0 0 1 8 0m-3 3 6-3 3 5-8 4Zm7 6v2m3-4 1 2m-8 2v2"/></>,
   tower: <><path d="M7 21V6a3 3 0 0 1 3-3h6v3m-4 1h8m-7 3v1m3-1v1m3-1v1M4 16h7m-7 3h7"/></>,
   sink: <><path d="M2 12h20v3h-2l-3 5H7l-3-5H2Zm10 0V6a3 3 0 1 1 6 0v1"/></>,
+  drain: <><path d="M4 5h16M6 5v4l2 3v7h8v-7l2-3V5"/><path d="M10 15h4m-3-3h2"/></>,
   tap: <><path d="M3 12h4V9h8a5 5 0 0 1 5 5v1h-4v-1c0-1-1-2-2-2h-3v4H3Zm8-3V5m-3 0h6m5 13-1 2a1 1 0 1 0 2 0Z"/></>,
+  toilet: <><path d="M6 4h8v5H6z"/><path d="M4 10h13l-1 4a5 5 0 0 1-5 4H9a5 5 0 0 1-5-5v-3Zm5 8v2m6-2v2"/></>,
   parts: <><rect x="3" y="3" width="18" height="18" rx="2"/><circle cx="12" cy="12" r="5"/><path d="M12 7v10m-5-5h10"/></>,
   grid: <><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></>,
   shield: <><path d="M12 22s7-3.5 7-10V5l-7-3-7 3v7c0 6.5 7 10 7 10Z"/><path d="m9 12 2 2 4-4"/></>,
@@ -35,7 +37,8 @@ function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
 const categories = [
   { id: 'spray', name: 'Vòi xịt vệ sinh' }, { id: 'shower', name: 'Vòi sen tắm' },
   { id: 'tower', name: 'Sen cây tắm' }, { id: 'sink', name: 'Bồn rửa chén' },
-  { id: 'tap', name: 'Vòi nước' }, { id: 'parts', name: 'Phụ kiện' },
+  { id: 'drain', name: 'Thoát sàn' }, { id: 'tap', name: 'Vòi nước' },
+  { id: 'toilet', name: 'Bồn cầu' }, { id: 'parts', name: 'Phụ kiện' },
 ] as const
 type Product = typeof catalog[number]
 type Variant = Product['variants'][number]
@@ -332,23 +335,9 @@ export default function App() {
     void copyOrder().then((copied) => {
       if (copied) {
         clearOrderData()
-        setStatus('Đơn đã sao chép. Trong Zalo, dán vào chat Thuận Đỗ rồi nhấn Gửi.')
+        setStatus('Đã sao chép đơn hàng. Chat Zalo 0333 888 257 đã mở; hãy dán nội dung rồi nhấn Gửi.')
       }
     })
-  }
-  async function shareOrder() {
-    try {
-      await navigator.share({ title: 'Đơn hàng Thuận Trang – Lotta Smart Home', text: order })
-      clearOrderData()
-      setStatus('Đã chia sẻ đơn. Nếu chọn Zalo, hãy xác nhận gửi trong ứng dụng.')
-    } catch (error) {
-      if (error instanceof DOMException && error.name === 'AbortError') return
-      const copied = await copyOrder()
-      if (copied) {
-        clearOrderData()
-        window.location.assign(zalo)
-      }
-    }
   }
   function closeOrderFlow() {
     if (view === 'checkout' || view === 'send') clearOrderData()
@@ -503,17 +492,10 @@ export default function App() {
           </div>
         </div>
         <div className="grid justify-items-start gap-3 border-t border-line pt-4">
-          <p className="max-w-2xl text-sm leading-6 text-muted">Trên điện thoại, nhấn Đặt Hàng rồi chọn Zalo trong bảng chia sẻ. Chọn chat Thuận Đỗ · 0333 888 257; nội dung đơn sẽ được chuyển sang tin nhắn để kiểm tra và nhấn Gửi. Nếu bảng chia sẻ không khả dụng, đơn được sao chép và bạn cần dán thủ công trong Zalo.</p>
+          <p className="max-w-2xl text-sm leading-6 text-muted">Nhấn Đặt Hàng để mở chat Zalo 0333 888 257 và sao chép nội dung đơn. Trong chat, dán nội dung rồi nhấn Gửi. Vì giới hạn bảo mật của trình duyệt, bạn cần tự dán và xác nhận gửi.</p>
           <p role="status" className={copyStatus === 'manual' ? 'text-sm leading-6 text-muted' : 'sr-only'}>{copyStatus === 'manual' ? 'Không thể tự sao chép. Chọn nội dung đơn bên dưới để sao chép thủ công.' : ''}</p>
           <textarea ref={orderRef} className={copyStatus === 'manual' ? `${field} mt-2 min-h-32` : 'sr-only'} tabIndex={copyStatus === 'manual' ? 0 : -1} readOnly value={order} aria-label="Nội dung đơn hàng để gửi qua Zalo" />
-          <a className={`${accent} w-full sm:w-auto`} href={zalo} target="_blank" rel="noreferrer" onClick={(event) => {
-            if (typeof navigator.share === 'function') {
-              event.preventDefault()
-              void shareOrder()
-            } else {
-              openZaloWithOrder()
-            }
-          }}><Icon name="chat" size={18} />Đặt Hàng <Icon name="diagonal" size={16} /></a>
+          <a className={`${accent} w-full sm:w-auto`} href={zalo} target="_blank" rel="noreferrer" onClick={openZaloWithOrder}><Icon name="chat" size={18} />Đặt Hàng <Icon name="diagonal" size={16} /></a>
         </div>
       </div>}
     </Modal>}
