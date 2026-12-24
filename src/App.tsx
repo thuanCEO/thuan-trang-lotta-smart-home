@@ -71,10 +71,11 @@ function initialCart(): Line[] {
   } catch { return [] }
 }
 
-function Image({ src, alt, className = '', eager = false }: { src: string; alt: string; className?: string; eager?: boolean }) {
-  const [failed, setFailed] = useState('')
-  if (failed === src) return <div className={`grid place-content-center gap-2 bg-panel text-center text-sm text-muted ${className}`}><span className="mx-auto"><Icon name="box" /></span>Ảnh không khả dụng</div>
-  return <img src={src} alt={alt} loading={eager ? 'eager' : 'lazy'} className={className} onError={() => setFailed(src)} />
+function Image({ src, alt, className = '', eager = false, fallback }: { src: string; alt: string; className?: string; eager?: boolean; fallback?: string }) {
+  const [failed, setFailed] = useState<{ src: string; fallback: boolean } | null>(null)
+  const currentSrc = failed?.src === src ? failed.fallback ? '' : fallback && fallback !== src ? fallback : '' : src
+  if (!currentSrc) return <div className={`grid place-content-center gap-2 bg-panel text-center text-sm text-muted ${className}`}><span className="mx-auto"><Icon name="box" /></span>Ảnh không khả dụng</div>
+  return <img src={currentSrc} alt={alt} loading={eager ? 'eager' : 'lazy'} className={className} onError={() => setFailed({ src, fallback: failed?.src === src })} />
 }
 
 function Brand() {
@@ -116,8 +117,8 @@ function Detail({ product, initialVariant, add }: { product: Product; initialVar
   return <>
     <div className="grid gap-6 sm:grid-cols-2">
       <div className="min-w-0">
-        <Image src={gallery[photo]} alt={photo === 0 && matched && v.name ? `${product.title} – ${v.name}` : `Ảnh sản phẩm ${product.title}`} className="aspect-square max-h-[44dvh] w-full rounded-xl bg-white object-contain sm:max-h-none" eager />
-        {gallery.length > 1 && <div className="mt-3 flex gap-2 overflow-x-auto px-1 py-1">{gallery.map((src, i) => <button key={src} aria-label={i === 0 && matched ? 'Xem ảnh phân loại đã chọn' : `Xem ảnh sản phẩm ${i + 1}`} aria-pressed={i === photo} onClick={() => setPhoto(i)} className={`size-11 shrink-0 overflow-hidden rounded-md border-2 ${i === photo ? 'border-lime' : 'border-line'}`}><Image src={src} alt="" className="size-full object-cover" /></button>)}</div>}
+        <Image src={gallery[photo]} alt={photo === 0 && matched && v.name ? `${product.title} – ${v.name}` : `Ảnh sản phẩm ${product.title}`} fallback={product.images[0]} className="aspect-square max-h-[44dvh] w-full rounded-xl bg-white object-contain sm:max-h-none" eager />
+        {gallery.length > 1 && <div className="mt-3 flex gap-2 overflow-x-auto px-1 py-1">{gallery.map((src, i) => <button key={src} aria-label={i === 0 && matched ? 'Xem ảnh phân loại đã chọn' : `Xem ảnh sản phẩm ${i + 1}`} aria-pressed={i === photo} onClick={() => setPhoto(i)} className={`size-11 shrink-0 overflow-hidden rounded-md border-2 ${i === photo ? 'border-lime' : 'border-line'}`}><Image src={src} alt="" fallback={product.images[0]} className="size-full object-cover" /></button>)}</div>}
         {!matched && product.variants.length > 1 && <p className="mt-2 text-sm text-muted">Mẫu này chưa có ảnh riêng. Đang hiển thị ảnh chung của sản phẩm.</p>}
       </div>
       <div className="min-w-0">
@@ -213,7 +214,7 @@ function PremiumBanner({ open, blocked }: { open: (product: Product, variant: Va
           <button onClick={() => open(p, v)} className="inline-flex min-h-11 items-center gap-1.5 text-left text-sm font-bold hover:text-lime" aria-label={`Xem ${p.title}, ${v.name || 'tiêu chuẩn'}`} >Xem chi tiết <Icon name="arrow" size={16} /></button>
         </div>
         <button onClick={() => open(p, v)} aria-label={`Xem ảnh và chi tiết ${p.title}`} className="relative min-w-0 overflow-hidden bg-white focus-visible:outline-offset-[-4px]">
-          <Image src={variantPhoto(p, v) || p.images[0]} alt="" className="absolute inset-0 size-full object-contain" />
+          <Image src={variantPhoto(p, v) || p.images[0]} alt="" fallback={p.images[0]} className="absolute inset-0 size-full object-contain" />
         </button>
       </article>)}
     </div>
@@ -229,7 +230,7 @@ function OrderSummary({ items, total }: { items: OrderItem[]; total: number }) {
     </div>
     <ul className="max-h-72 divide-y divide-line overflow-y-auto px-4">
       {items.map(({ p, v, quantity }) => <li key={`${p.id}-${v.id}`} className="flex gap-3 py-3">
-        <Image src={variantPhoto(p, v) || p.images[0]} alt="" className="size-14 shrink-0 rounded-md bg-white object-contain sm:size-16" />
+        <Image src={variantPhoto(p, v) || p.images[0]} alt="" fallback={p.images[0]} className="size-14 shrink-0 rounded-md bg-white object-contain sm:size-16" />
         <div className="min-w-0 flex-1">
           <p className="text-sm leading-5 font-bold break-words">{p.title}</p>
           <p className="mt-1 text-sm text-muted">{v.name ? `${v.name} · ` : ''}SL: {quantity}</p>
@@ -414,7 +415,7 @@ export default function App() {
       {view === 'contact' && <div className="grid justify-items-center gap-4 text-center"><p className="text-sm text-muted">Quét mã QR bằng Zalo để tìm Thuận Đỗ · 0333 888 257.</p><Image src="/zalo-qr.png" alt="Mã QR liên hệ Zalo Thuận Đỗ" className="aspect-square w-full max-w-60 rounded-lg bg-white" eager /><a href={zalo} target="_blank" rel="noreferrer" className={accent}><Icon name="chat" size={18} />Mở Zalo <Icon name="diagonal" size={16} /></a></div>}
       {view === 'cart' && (items.length ? <>
         <div className="divide-y divide-line">{items.map((item) => <div key={`${item.productId}-${item.variantId}`} className="flex flex-wrap items-center gap-3 py-4 first:pt-0">
-          <Image src={variantPhoto(item.p, item.v) || item.p.images[0]} alt="" className="size-16 rounded-lg bg-white object-contain" />
+          <Image src={variantPhoto(item.p, item.v) || item.p.images[0]} alt="" fallback={item.p.images[0]} className="size-16 rounded-lg bg-white object-contain" />
           <div className="min-w-[130px] flex-1"><p className="text-sm font-extrabold">{item.p.title}</p>{item.v.name && <p className="mt-1 text-sm text-muted">{item.v.name}</p>}<p className="mt-1 text-sm font-extrabold text-lime">{money(item.v.price * item.quantity)}</p></div>
           <div className="flex items-center rounded-lg border border-line">
             <button aria-label={`Giảm số lượng ${item.p.title} ${item.v.name}`} className="grid size-11 place-items-center hover:text-lime" onClick={() => change(item, item.quantity - 1)}><Icon name="minus" size={16} /></button><span className="min-w-7 text-center text-sm">{item.quantity}</span><button aria-label={`Tăng số lượng ${item.p.title} ${item.v.name}`} disabled={item.quantity >= item.v.stock} className="grid size-11 place-items-center hover:text-lime disabled:text-muted" onClick={() => change(item, item.quantity + 1)}><Icon name="plus" size={16} /></button>
@@ -434,7 +435,7 @@ export default function App() {
         setRecipient(next)
         setOrder(['Chào Thuận Trang – Lotta Smart Home, tôi muốn đặt hàng:', '', ...items.flatMap(({ p, v, quantity }) => [
           `• ${p.title} [${p.id}]${v.name ? ` – ${v.name}` : ''} × ${quantity}: ${money(v.price * quantity)}`,
-          `  Ảnh: ${new URL(variantPhoto(p, v) || p.images[0], window.location.origin).href}`,
+          `  Ảnh: ${new URL(p.images[0], window.location.origin).href}`,
         ]), '', `Tạm tính: ${money(total)} (chưa gồm phí giao hàng)`, `Họ tên: ${next.name}`, `Điện thoại: ${next.phone}`, `Địa chỉ: ${next.address}`, ...(next.note ? [`Ghi chú: ${next.note}`] : []), '', 'Vui lòng xác nhận còn hàng, phí giao hàng và cách thanh toán.'].join('\n'))
         setCopyStatus('idle'); setView('send')
       }}>
