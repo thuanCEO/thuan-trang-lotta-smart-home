@@ -1,1 +1,15 @@
-{}
+{
+  "title": "Thuận Trang – Lotta Smart Home",
+  "description": "Mua thiết bị nhà tắm, nhà bếp tại Thuận Trang – Lotta Smart Home. Chọn sản phẩm và chốt đơn qua Zalo 0333 888 257.",
+  "language": "vi",
+  "icons": {
+    "icon": "/logo.webp"
+  },
+  "robots": {
+    "index": false
+  },
+  "accessibility": {
+    "addBypassLinks": false,
+    "ignoreReducedMotion": false
+  }
+}

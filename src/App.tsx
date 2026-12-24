@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import catalog from './catalog.json'
+import variantImages from './variant-images.json'
 
 const icons = {
   search: <><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4 4"/></>,
@@ -21,6 +22,8 @@ const icons = {
   plus: <path d="M12 5v14M5 12h14"/>,
   minus: <path d="M5 12h14"/>,
   check: <path d="m5 12 4 4L19 6"/>,
+  menu: <path d="M4 6h16M4 12h16M4 18h16"/>,
+  qr: <><path d="M3 3h7v7H3zm11 0h7v7h-7zM3 14h7v7H3zm11 0v3h3v4m4-7v7m-7 0h1"/><path d="M6 6h1m10 0h1M6 17h1"/></>,
 }
 type IconName = keyof typeof icons
 function Icon({ name, size = 22 }: { name: IconName; size?: number }) {
@@ -40,6 +43,12 @@ const money = (amount: number) => `${new Intl.NumberFormat('vi-VN').format(amoun
 const normalize = (value: string) => value.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
 const categoryName = (id: string) => categories.find((c) => c.id === id)?.name ?? 'Thiết bị gia dụng'
 const price = (p: Product) => Math.min(...(p.variants.some((v) => v.stock > 0) ? p.variants.filter((v) => v.stock > 0) : p.variants).map((v) => v.price))
+const photosByVariant: Record<string, Record<string, string>> = variantImages
+const variantPhoto = (p: Product, v: Variant) => photosByVariant[p.id]?.[v.id]
+const premium = catalog.flatMap((p) => {
+  const v = p.variants.reduce<Variant | undefined>((top, option) => option.stock > 0 && (!top || option.price > top.price) ? option : top, undefined)
+  return v ? [{ p, v }] : []
+}).sort((a, b) => b.v.price - a.v.price).slice(0, 6)
 const shell = 'mx-auto w-full max-w-[1328px] px-5 sm:px-8 lg:px-12'
 const accent = 'inline-flex min-h-12 items-center justify-center gap-2.5 rounded-lg bg-lime px-5 py-2.5 text-sm font-extrabold text-[#141a0a] transition hover:bg-[#ddffa4]'
 const secondary = 'inline-flex min-h-12 items-center justify-center gap-2.5 rounded-lg border border-line px-4 py-2.5 text-sm font-bold text-ink transition hover:border-lime hover:text-lime'
@@ -91,22 +100,25 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
   </dialog>
 }
 
-function Detail({ product, add }: { product: Product; add: (p: Product, v: Variant) => void }) {
-  const [selected, setSelected] = useState(() => product.variants.find((v) => v.stock > 0)?.id ?? product.variants[0].id)
+function Detail({ product, initialVariant, add }: { product: Product; initialVariant?: string; add: (p: Product, v: Variant) => void }) {
+  const [selected, setSelected] = useState(() => initialVariant ?? product.variants.find((v) => v.stock > 0)?.id ?? product.variants[0].id)
   const [photo, setPhoto] = useState(0)
   const v = product.variants.find((v) => v.id === selected)!
+  const matched = variantPhoto(product, v)
+  const gallery = [...new Set(matched ? [matched, ...product.images] : product.images)]
   return <>
     <div className="grid gap-6 sm:grid-cols-2">
-      <div>
-        <Image src={product.images[photo]} alt={product.name} className="aspect-square w-full rounded-xl bg-white object-contain" eager />
-        {product.images.length > 1 && <div className="mt-3 flex flex-wrap gap-2">{product.images.map((src, i) => <button key={src} aria-label={`Xem ảnh ${i + 1}`} aria-pressed={i === photo} onClick={() => setPhoto(i)} className={`size-11 overflow-hidden rounded-md border-2 ${i === photo ? 'border-lime' : 'border-line'}`}><Image src={src} alt="" className="size-full object-cover" /></button>)}</div>}
+      <div className="min-w-0">
+        <Image src={gallery[photo]} alt={photo === 0 && matched && v.name ? `${product.title} – ${v.name}` : `Ảnh sản phẩm ${product.title}`} className="aspect-square max-h-[44dvh] w-full rounded-xl bg-white object-contain sm:max-h-none" eager />
+        {gallery.length > 1 && <div className="mt-3 flex gap-2 overflow-x-auto px-1 py-1">{gallery.map((src, i) => <button key={src} aria-label={i === 0 && matched ? 'Xem ảnh phân loại đã chọn' : `Xem ảnh sản phẩm ${i + 1}`} aria-pressed={i === photo} onClick={() => setPhoto(i)} className={`size-11 shrink-0 overflow-hidden rounded-md border-2 ${i === photo ? 'border-lime' : 'border-line'}`}><Image src={src} alt="" className="size-full object-cover" /></button>)}</div>}
+        {!matched && product.variants.length > 1 && <p className="mt-2 text-sm text-muted">Mẫu này chưa có ảnh riêng. Đang hiển thị ảnh chung của sản phẩm.</p>}
       </div>
-      <div>
+      <div className="min-w-0">
         <p className="mb-2 text-sm font-bold text-lime">{categoryName(product.category)}</p>
         <h3 className="text-xl leading-snug font-extrabold">{product.name}</h3>
         <p className="mt-3 text-sm text-muted">Mã sản phẩm: {product.sku || product.id}</p>
-        <p className="my-4 text-2xl font-extrabold text-lime">{money(v.price)}</p>
-        {product.variants.length > 1 && <label className="mb-4 grid gap-2 text-sm font-semibold">Phân loại<select className={field} value={selected} onChange={(e) => setSelected(e.target.value)}>{product.variants.map((option) => <option key={option.id} value={option.id}>{option.name || 'Tiêu chuẩn'} · {money(option.price)}{option.stock ? '' : ' (Hết hàng)'}</option>)}</select></label>}
+        <p className="my-4 text-2xl font-extrabold text-lime" aria-live="polite">{money(v.price)}</p>
+        {v.name && <label className="mb-4 grid min-w-0 gap-2 text-sm font-semibold">Phân loại<select className={`${field} min-w-0 truncate`} value={selected} onChange={(e) => { setSelected(e.target.value); setPhoto(0) }}>{product.variants.map((option) => <option key={option.id} value={option.id}>{option.name || 'Tiêu chuẩn'} · {money(option.price)}{option.stock ? '' : ' (Hết hàng)'}</option>)}</select></label>}
         <button disabled={!v.stock} className={`${accent} w-full disabled:opacity-55`} onClick={() => add(product, v)}><Icon name="cart" size={19} />{v.stock ? 'Thêm vào giỏ hàng' : 'Tạm hết hàng'}</button>
       </div>
     </div>
@@ -130,17 +142,62 @@ function ProductCard({ product, open, quick }: { product: Product; open: () => v
   </article>
 }
 
+function PremiumBanner({ open }: { open: (product: Product, variant: Variant) => void }) {
+  const track = useRef<HTMLDivElement>(null)
+  const [edges, setEdges] = useState({ start: true, end: false })
+  function update() {
+    const el = track.current
+    if (el) setEdges({ start: el.scrollLeft < 3, end: el.scrollLeft + el.clientWidth >= el.scrollWidth - 3 })
+  }
+  useEffect(() => {
+    const el = track.current
+    if (!el) return
+    const observer = new ResizeObserver(update)
+    observer.observe(el)
+    return () => observer.disconnect()
+  }, [])
+  function move(direction: number) {
+    const el = track.current
+    if (!el) return
+    const card = el.firstElementChild?.getBoundingClientRect().width ?? el.clientWidth
+    el.scrollBy({ left: (card + 16) * direction })
+  }
+  return <section className={`${shell} pt-10 sm:pt-12`} aria-labelledby="premium-heading">
+    <div className="mb-4 flex items-end justify-between gap-3 sm:gap-4">
+      <div><p className="mb-2 text-[12px] font-extrabold tracking-[.16em] text-lime">TUYỂN CHỌN TỪ LOTTA</p><h2 id="premium-heading" className="text-[26px] leading-tight font-extrabold tracking-[-.035em] sm:text-[38px]">Bộ sưu tập cao cấp</h2></div>
+      <div className="flex shrink-0 gap-2">
+        <button aria-label="Sản phẩm cao cấp trước" aria-controls="premium-track" disabled={edges.start} onClick={() => move(-1)} className="grid size-11 place-items-center rounded-full border border-line hover:border-lime enabled:hover:text-lime disabled:text-muted"><span className="rotate-180"><Icon name="arrow" size={19} /></span></button>
+        <button aria-label="Sản phẩm cao cấp tiếp theo" aria-controls="premium-track" disabled={edges.end} onClick={() => move(1)} className="grid size-11 place-items-center rounded-full border border-line hover:border-lime enabled:hover:text-lime disabled:text-muted"><Icon name="arrow" size={19} /></button>
+      </div>
+    </div>
+    <div id="premium-track" ref={track} onScroll={update} className="flex snap-x snap-mandatory gap-4 overflow-x-auto scroll-smooth px-px py-1 [scrollbar-width:none]">
+      {premium.map(({ p, v }, i) => <article key={p.id} className="grid min-h-[230px] w-[91%] shrink-0 snap-start grid-cols-[minmax(0,1fr)_minmax(0,.8fr)] overflow-hidden rounded-2xl border border-[#3f513c] bg-[linear-gradient(125deg,#253324,#151c15)] sm:w-[74%] lg:w-[calc((100%-1rem)/2)]">
+        <div className="flex min-w-0 flex-col items-start justify-center gap-2.5 p-3.5 sm:p-6">
+          <p className="text-[12px] font-extrabold tracking-wide text-lime">{String(i + 1).padStart(2, '0')} / {String(premium.length).padStart(2, '0')}</p>
+          <h3 className="line-clamp-3 text-sm leading-snug font-extrabold sm:text-xl">{p.title}</h3>
+          <p className="text-sm font-extrabold text-lime sm:text-lg">{money(v.price)}</p>
+          <button onClick={() => open(p, v)} className="inline-flex min-h-11 items-center gap-1.5 text-left text-sm font-bold hover:text-lime" aria-label={`Xem ${p.title}, ${v.name || 'tiêu chuẩn'}`} >Xem chi tiết <Icon name="arrow" size={16} /></button>
+        </div>
+        <button onClick={() => open(p, v)} aria-label={`Xem ảnh và chi tiết ${p.title}`} className="relative min-w-0 overflow-hidden bg-white focus-visible:outline-offset-[-4px]">
+          <Image src={variantPhoto(p, v) || p.images[0]} alt="" className="absolute inset-0 size-full object-contain" />
+        </button>
+      </article>)}
+    </div>
+  </section>
+}
+
 export default function App() {
   const [category, setCategory] = useState('all')
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('featured')
   const [limit, setLimit] = useState(12)
   const [cart, setCart] = useState(initialCart)
-  const [view, setView] = useState<'cart' | 'checkout' | 'send' | null>(null)
-  const [detail, setDetail] = useState<Product | null>(null)
+  const [view, setView] = useState<'cart' | 'checkout' | 'send' | 'contact' | null>(null)
+  const [detail, setDetail] = useState<{ product: Product; variant?: string } | null>(null)
+  const [menu, setMenu] = useState(false)
   const [status, setStatus] = useState('')
   const [order, setOrder] = useState('')
-  const [copied, setCopied] = useState(false)
+  const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
   const orderRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => { try { localStorage.setItem(localKey, JSON.stringify(cart)) } catch { /* session state still works */ } }, [cart])
@@ -176,11 +233,29 @@ export default function App() {
     setDetail(null)
     setStatus('Đã thêm sản phẩm vào giỏ hàng.')
   }
+  function showProduct(product: Product, variant?: Variant) {
+    setDetail({ product, variant: variant?.id })
+  }
   function change(line: Line, quantity: number) {
     setCart((prev) => prev.flatMap((item) => item.productId === line.productId && item.variantId === line.variantId ? quantity > 0 ? [{ ...item, quantity }] : [] : [item]))
   }
   async function copyOrder() {
-    try { await navigator.clipboard.writeText(order); setCopied(true) } catch { orderRef.current?.focus(); orderRef.current?.select() }
+    const input = orderRef.current
+    if (input) {
+      const active = document.activeElement
+      try {
+        input.focus({ preventScroll: true })
+        input.select()
+        input.setSelectionRange(0, order.length)
+        if (document.execCommand('copy')) {
+          if (active instanceof HTMLElement) active.focus({ preventScroll: true })
+          setCopyStatus('copied')
+          return
+        }
+      } catch { /* fall back to the Clipboard API */ }
+      if (active instanceof HTMLElement) active.focus({ preventScroll: true })
+    }
+    try { await navigator.clipboard.writeText(order); setCopyStatus('copied') } catch { setCopyStatus('manual') }
   }
 
   return <div className="min-h-screen bg-base text-ink">
@@ -190,20 +265,21 @@ export default function App() {
         <a href={zalo} target="_blank" rel="noreferrer" className="inline-flex min-h-11 items-center gap-2 font-semibold text-muted hover:text-lime"><Icon name="phone" size={15} /><span className="hidden sm:inline">Tư vấn qua Zalo:</span> <span className="text-lime">0333 888 257</span></a>
       </div>
     </div>
-    <header className="border-b border-line bg-base">
-      <div className={`${shell} flex flex-wrap items-center justify-between gap-x-5 gap-y-2 py-3 lg:min-h-[78px] lg:flex-nowrap lg:py-2`}>
+    <header className="sticky top-0 z-30 border-b border-line bg-base shadow-[0_4px_18px_#0003]">
+      <div className={`${shell} flex flex-wrap items-center justify-between gap-x-2 gap-y-2 py-2 lg:min-h-[78px] lg:flex-nowrap lg:gap-x-5`}>
         <Brand />
-        <nav aria-label="Điều hướng chính" className="order-last flex w-full flex-wrap items-center gap-x-6 border-t border-line pt-1 text-sm font-bold lg:order-none lg:w-auto lg:flex-nowrap lg:gap-7 lg:border-0 lg:pt-0">
+        <button onClick={() => setMenu(!menu)} aria-expanded={menu} aria-controls="shop-navigation shop-search" aria-label={menu ? 'Đóng menu và tìm kiếm' : 'Mở menu và tìm kiếm'} className="ml-auto grid size-11 shrink-0 place-items-center rounded-lg border border-line hover:text-lime lg:hidden"><Icon name={menu ? 'close' : 'menu'} size={20} /></button>
+        <nav id="shop-navigation" aria-label="Điều hướng chính" onClick={() => setMenu(false)} className={`${menu ? 'flex' : 'hidden'} order-last w-full flex-wrap items-center gap-x-4 border-t border-line pt-1 text-sm font-bold lg:order-none lg:flex lg:w-auto lg:flex-nowrap lg:gap-7 lg:border-0 lg:pt-0`}>
           <a href="#" className="inline-flex min-h-11 items-center whitespace-nowrap text-lime">Trang chủ</a>
           <a href="#san-pham" onClick={() => choose('all')} className="inline-flex min-h-11 items-center whitespace-nowrap text-muted hover:text-lime">Sản phẩm</a>
           <a href="#danh-muc" className="inline-flex min-h-11 items-center whitespace-nowrap text-muted hover:text-lime">Danh mục</a>
           <a href="#lien-he" className="inline-flex min-h-11 items-center whitespace-nowrap text-muted hover:text-lime">Liên hệ</a>
         </nav>
-        <form role="search" className="order-2 flex min-w-0 basis-full items-center rounded-lg border border-line bg-panel pr-1 focus-within:border-lime sm:order-none sm:max-w-[250px] sm:flex-1 sm:basis-auto" onSubmit={(e) => { e.preventDefault(); document.getElementById('san-pham')?.scrollIntoView() }}>
+        <form id="shop-search" role="search" className={`${menu ? 'flex' : 'hidden'} order-2 min-w-0 basis-full items-center rounded-lg border border-line bg-panel pr-1 focus-within:border-lime lg:order-none lg:flex lg:max-w-[250px] lg:flex-1 lg:basis-auto`} onSubmit={(e) => { e.preventDefault(); setMenu(false); requestAnimationFrame(() => document.getElementById('san-pham')?.scrollIntoView()) }}>
           <input aria-label="Tìm kiếm sản phẩm" placeholder="Tìm sản phẩm..." value={query} onChange={(e) => { setQuery(e.target.value); setCategory('all'); setLimit(12) }} className="min-h-11 w-full min-w-0 rounded-lg px-3 text-sm outline-none placeholder:text-muted" />
           <button className="grid size-11 shrink-0 place-items-center rounded text-muted hover:text-lime" aria-label="Tìm kiếm"><Icon name="search" size={19} /></button>
         </form>
-        <button className="inline-flex min-h-11 items-center gap-2 rounded-lg border border-line px-3 text-sm font-bold hover:border-lime hover:text-lime" onClick={() => setView('cart')} aria-label={`Giỏ hàng, ${count} sản phẩm`}><Icon name="cart" size={20} /><span className="hidden xl:inline">Giỏ hàng</span><span className="grid min-h-5 min-w-5 place-items-center rounded-full bg-lime px-1 text-[12px] font-extrabold text-[#141a0a]">{count}</span></button>
+        <button className="inline-flex min-h-11 shrink-0 items-center gap-2 rounded-lg border border-line px-2.5 text-sm font-bold hover:border-lime hover:text-lime sm:px-3" onClick={() => { setMenu(false); setView('cart') }} aria-label={`Giỏ hàng, ${count} sản phẩm`}><Icon name="cart" size={20} /><span className="hidden sm:inline lg:hidden xl:inline">Giỏ hàng</span><span className="grid min-h-5 min-w-5 place-items-center rounded-full bg-lime px-1 text-[12px] font-extrabold text-[#141a0a]">{count}</span></button>
       </div>
     </header>
 
@@ -234,7 +310,9 @@ export default function App() {
         </div>
       </div>
 
-      <section id="danh-muc" className={`${shell} scroll-mt-4 pt-11 pb-10 sm:pt-13`} aria-labelledby="category-heading">
+      <PremiumBanner open={showProduct} />
+
+      <section id="danh-muc" className={`${shell} scroll-mt-20 pt-11 pb-10 sm:pt-13 lg:scroll-mt-24`} aria-labelledby="category-heading">
         <div className="mb-5 flex flex-wrap items-end justify-between gap-x-4 gap-y-2">
           <div><p className="mb-2 text-[12px] font-extrabold tracking-[.16em] text-lime">MUA SẮM THEO NHÓM</p><h2 id="category-heading" className="text-3xl font-extrabold tracking-[-.035em] sm:text-[38px]">Danh mục sản phẩm</h2></div>
           <a href="#san-pham" onClick={() => choose('all')} className="inline-flex min-h-11 items-center gap-2 text-sm font-bold text-lime hover:underline">Xem tất cả <Icon name="arrow" size={18} /></a>
@@ -248,7 +326,7 @@ export default function App() {
         </div>
       </section>
 
-      <section id="san-pham" aria-labelledby="products-heading" className={`${shell} scroll-mt-4 pb-16`}>
+      <section id="san-pham" aria-labelledby="products-heading" className={`${shell} scroll-mt-20 pb-16 lg:scroll-mt-24`}>
         <div className="mb-5 flex flex-wrap items-end justify-between gap-4 border-t border-line pt-8">
           <div><p className="mb-2 text-[12px] font-extrabold tracking-[.16em] text-lime">BỘ SƯU TẬP LOTTA</p><h2 id="products-heading" className="text-3xl font-extrabold tracking-[-.035em] sm:text-[38px]">{needle ? 'Kết quả tìm kiếm' : category === 'all' ? 'Sản phẩm nổi bật' : categoryName(category)}</h2></div>
           <label className="flex items-center gap-2 text-sm font-semibold text-muted">Sắp xếp <select className={`${field} w-auto`} value={sort} onChange={(e) => { setSort(e.target.value); setLimit(12) }}><option value="featured">Nổi bật</option><option value="low">Giá thấp đến cao</option><option value="high">Giá cao đến thấp</option><option value="az">Tên A–Z</option></select></label>
@@ -257,7 +335,7 @@ export default function App() {
           {[{ id: 'all', name: 'Tất cả' }, ...categories].map((item) => <button key={item.id} aria-pressed={category === item.id} onClick={() => { setCategory(item.id); setLimit(12) }} className={`inline-flex min-h-11 items-center gap-2 rounded-lg border px-3.5 text-sm font-bold transition ${category === item.id ? 'border-lime bg-lime text-[#141a0a]' : 'border-line text-muted hover:border-lime hover:text-lime'}`}>{item.id === 'all' && <Icon name="grid" size={16} />}{item.name}</button>)}
         </div>
         <p className="mb-4 text-sm text-muted" aria-live="polite">{filtered.length} sản phẩm{needle ? ` cho “${query.trim()}”` : ''}</p>
-        {filtered.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{filtered.slice(0, limit).map((p) => <ProductCard key={p.id} product={p} open={() => setDetail(p)} quick={() => p.variants.length === 1 && p.variants[0].stock ? add(p, p.variants[0]) : setDetail(p)} />)}</div> : <div className="rounded-xl border border-line bg-panel px-5 py-10 text-center"><h3 className="text-lg font-extrabold">Không tìm thấy sản phẩm</h3><p className="mt-2 text-sm text-muted">Thử từ khóa khác hoặc xem lại toàn bộ danh mục.</p><button className={`${secondary} mt-4`} onClick={() => choose('all')}>Xem tất cả sản phẩm</button></div>}
+        {filtered.length ? <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">{filtered.slice(0, limit).map((p) => <ProductCard key={p.id} product={p} open={() => showProduct(p)} quick={() => p.variants.length === 1 && p.variants[0].stock ? add(p, p.variants[0]) : showProduct(p)} />)}</div> : <div className="rounded-xl border border-line bg-panel px-5 py-10 text-center"><h3 className="text-lg font-extrabold">Không tìm thấy sản phẩm</h3><p className="mt-2 text-sm text-muted">Thử từ khóa khác hoặc xem lại toàn bộ danh mục.</p><button className={`${secondary} mt-4`} onClick={() => choose('all')}>Xem tất cả sản phẩm</button></div>}
         {filtered.length > limit && <div className="mt-8 text-center"><button className={secondary} onClick={() => setLimit(limit + 12)}>Xem thêm sản phẩm <Icon name="plus" size={18} /></button></div>}
       </section>
     </main>
@@ -265,18 +343,19 @@ export default function App() {
     <footer id="lien-he" className="border-t border-line bg-[#191d19]">
       <div className={`${shell} flex flex-wrap items-center justify-between gap-6 py-9`}>
         <div><Brand /><p className="mt-3 text-sm text-muted">Thiết bị nhà tắm và nhà bếp cho tổ ấm của bạn.</p></div>
-        <a className={accent} href={zalo} target="_blank" rel="noreferrer"><Icon name="chat" size={19} /> Zalo 0333 888 257 <Icon name="diagonal" size={17} /></a>
+        <div className="flex flex-wrap gap-3"><button className={secondary} onClick={() => setView('contact')}><Icon name="qr" size={19} />Mã QR Zalo</button><a className={accent} href={zalo} target="_blank" rel="noreferrer"><Icon name="chat" size={19} /> Zalo 0333 888 257 <Icon name="diagonal" size={17} /></a></div>
       </div>
     </footer>
 
     <a href={zalo} target="_blank" rel="noreferrer" className="fixed right-4 bottom-4 z-20 grid size-[54px] place-items-center rounded-full border-2 border-[#91bcff] bg-[#075ac7] text-sm font-extrabold text-white shadow-lg hover:bg-[#084996] sm:right-6 sm:bottom-6" aria-label="Nhắn Zalo cho Thuận Trang">Zalo</a>
     <div role="status" className="pointer-events-none fixed bottom-5 left-5 z-30 max-w-[calc(100%-6rem)]">{status && <span className="flex items-center gap-2 rounded-lg border border-[#526241] bg-panel px-4 py-3 text-sm font-bold shadow-xl"><span className="text-lime"><Icon name="check" size={18} /></span>{status}</span>}</div>
 
-    {detail && <Modal title="Chi tiết sản phẩm" close={() => setDetail(null)}><Detail key={detail.id} product={detail} add={add} /></Modal>}
-    {view && <Modal title={view === 'cart' ? 'Giỏ hàng của bạn' : view === 'checkout' ? 'Thông tin đặt hàng' : 'Gửi đơn qua Zalo'} close={() => setView(null)}>
+    {detail && <Modal title="Chi tiết sản phẩm" close={() => setDetail(null)}><Detail key={detail.product.id} product={detail.product} initialVariant={detail.variant} add={add} /></Modal>}
+    {view && <Modal title={view === 'cart' ? 'Giỏ hàng của bạn' : view === 'checkout' ? 'Thông tin đặt hàng' : view === 'contact' ? 'Liên hệ qua Zalo' : 'Gửi đơn qua Zalo'} close={() => setView(null)}>
+      {view === 'contact' && <div className="grid justify-items-center gap-4 text-center"><p className="text-sm text-muted">Quét mã QR bằng Zalo để tìm Thuận Đỗ · 0333 888 257.</p><Image src="/zalo-qr.png" alt="Mã QR liên hệ Zalo Thuận Đỗ" className="aspect-square w-full max-w-60 rounded-lg bg-white" eager /><a href={zalo} target="_blank" rel="noreferrer" className={accent}><Icon name="chat" size={18} />Mở Zalo <Icon name="diagonal" size={16} /></a></div>}
       {view === 'cart' && (items.length ? <>
         <div className="divide-y divide-line">{items.map((item) => <div key={`${item.productId}-${item.variantId}`} className="flex flex-wrap items-center gap-3 py-4 first:pt-0">
-          <Image src={item.p.images[0]} alt="" className="size-16 rounded-lg bg-white object-contain" />
+          <Image src={variantPhoto(item.p, item.v) || item.p.images[0]} alt="" className="size-16 rounded-lg bg-white object-contain" />
           <div className="min-w-[130px] flex-1"><p className="text-sm font-extrabold">{item.p.title}</p>{item.v.name && <p className="mt-1 text-sm text-muted">{item.v.name}</p>}<p className="mt-1 text-sm font-extrabold text-lime">{money(item.v.price * item.quantity)}</p></div>
           <div className="flex items-center rounded-lg border border-line">
             <button aria-label={`Giảm số lượng ${item.p.title} ${item.v.name}`} className="grid size-11 place-items-center hover:text-lime" onClick={() => change(item, item.quantity - 1)}><Icon name="minus" size={16} /></button><span className="min-w-7 text-center text-sm">{item.quantity}</span><button aria-label={`Tăng số lượng ${item.p.title} ${item.v.name}`} disabled={item.quantity >= item.v.stock} className="grid size-11 place-items-center hover:text-lime disabled:text-muted" onClick={() => change(item, item.quantity + 1)}><Icon name="plus" size={16} /></button>
@@ -293,7 +372,7 @@ export default function App() {
         const data = new FormData(e.currentTarget)
         const value = (key: string) => String(data.get(key) ?? '').trim()
         setOrder(['Chào Thuận Trang – Lotta Smart Home, tôi muốn đặt hàng:', '', ...items.map(({ p, v, quantity }) => `• ${p.title} [${p.id}]${v.name ? ` – ${v.name}` : ''} × ${quantity}: ${money(v.price * quantity)}`), '', `Tạm tính: ${money(total)} (chưa gồm phí giao hàng)`, `Họ tên: ${value('name')}`, `Điện thoại: ${value('phone')}`, `Địa chỉ: ${value('address')}`, ...(value('note') ? [`Ghi chú: ${value('note')}`] : []), '', 'Vui lòng xác nhận còn hàng, phí giao hàng và cách thanh toán.'].join('\n'))
-        setCopied(false); setView('send')
+        setCopyStatus('idle'); setView('send')
       }}>
         <p className="text-sm leading-6 text-muted">Cửa hàng sẽ xác nhận đơn, phí giao hàng và phương thức thanh toán trên Zalo. Website không thu tiền trực tuyến.</p>
         <label className="grid gap-2 text-sm font-bold">Họ và tên <input className={field} name="name" autoComplete="name" required pattern=".*\S.*" /></label>
@@ -304,9 +383,11 @@ export default function App() {
         <div className="flex flex-wrap gap-3"><button type="button" className={secondary} onClick={() => setView('cart')}>Về giỏ hàng</button><button className={accent}>Chuẩn bị đơn Zalo <Icon name="arrow" size={18} /></button></div>
       </form>}
       {view === 'send' && <div className="grid gap-4">
-        <p className="text-sm leading-6 text-muted">Sao chép đơn, mở Zalo số <strong className="text-ink">0333 888 257</strong>, rồi dán và gửi tin nhắn cho cửa hàng. Đơn chưa được gửi tự động.</p>
-        <textarea ref={orderRef} className={`${field} min-h-48`} readOnly value={order} aria-label="Nội dung đơn hàng để gửi qua Zalo" />
-        <div className="flex flex-wrap gap-3"><button className={secondary} onClick={copyOrder}>{copied ? 'Đã sao chép' : 'Sao chép đơn hàng'}</button><a className={accent} href={zalo} target="_blank" rel="noreferrer"><Icon name="chat" size={18} />Mở Zalo <Icon name="diagonal" size={16} /></a></div>
+        <p className="text-sm leading-6 text-muted">Bấm <strong className="text-ink">Sao chép đơn & mở Zalo</strong>, sau đó dán nội dung vào khung chat với <strong className="text-ink">0333 888 257</strong> và bấm <strong className="text-ink">Gửi</strong> trong Zalo.</p>
+        <textarea ref={orderRef} className={`${field} min-h-28 sm:min-h-40`} readOnly value={order} aria-label="Nội dung đơn hàng để gửi qua Zalo" />
+        <div className="flex flex-wrap gap-3"><a className={`${accent} w-full sm:w-auto`} href={zalo} target="_blank" rel="noreferrer" onClick={() => { void copyOrder() }}><Icon name="chat" size={18} />Sao chép đơn & mở Zalo <Icon name="diagonal" size={16} /></a><button className={secondary} onClick={copyOrder}>Chỉ sao chép đơn</button></div>
+        <p role="status" className="text-sm leading-6 text-muted">{copyStatus === 'copied' ? 'Đã sao chép đơn. Dán và gửi trong Zalo để cửa hàng nhận được.' : copyStatus === 'manual' ? 'Trình duyệt không cho phép sao chép. Hãy nhấn giữ hoặc chọn nội dung đơn để sao chép thủ công.' : 'Đơn chưa được gửi. Zalo yêu cầu khách xác nhận gửi trong khung chat.'}</p>
+        <details className="rounded-lg border border-line px-3"><summary className="min-h-11 content-center text-sm font-semibold">Không mở được? Quét mã QR Zalo</summary><Image src="/zalo-qr.png" alt="Mã QR liên hệ Zalo Thuận Đỗ" className="mb-3 aspect-square w-full max-w-44 rounded-md bg-white" /></details>
       </div>}
     </Modal>}
   </div>
