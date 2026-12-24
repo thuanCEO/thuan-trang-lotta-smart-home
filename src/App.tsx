@@ -335,9 +335,23 @@ export default function App() {
     void copyOrder().then((copied) => {
       if (copied) {
         clearOrderData()
-        setStatus('Đã sao chép đơn hàng. Chat Zalo 0333 888 257 đã mở; hãy dán nội dung rồi nhấn Gửi.')
+        setStatus('Đã sao chép đơn hàng. Trong chat Zalo 0333 888 257, nhấn Ctrl+V để dán rồi nhấn Gửi.')
       }
     })
+  }
+  async function shareOrder() {
+    try {
+      await navigator.share({ title: 'Đơn hàng Thuận Trang – Lotta Smart Home', text: order })
+      clearOrderData()
+      setStatus('Đơn đã được chia sẻ. Trong Zalo, kiểm tra nội dung rồi nhấn Gửi.')
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      const copied = await copyOrder()
+      if (copied) {
+        clearOrderData()
+        window.location.assign(zalo)
+      }
+    }
   }
   function closeOrderFlow() {
     if (view === 'checkout' || view === 'send') clearOrderData()
@@ -492,10 +506,18 @@ export default function App() {
           </div>
         </div>
         <div className="grid justify-items-start gap-3 border-t border-line pt-4">
-          <p className="max-w-2xl text-sm leading-6 text-muted">Nhấn Đặt Hàng để mở chat Zalo 0333 888 257 và sao chép nội dung đơn. Trong chat, dán nội dung rồi nhấn Gửi. Vì giới hạn bảo mật của trình duyệt, bạn cần tự dán và xác nhận gửi.</p>
+          <p className="max-w-2xl text-sm leading-6 text-muted">Trên điện thoại, chọn Zalo trong bảng chia sẻ, chọn chat Thuận Đỗ · 0333 888 257 rồi kiểm tra nội dung và nhấn Gửi. Trên máy tính, chat Zalo sẽ mở và đơn được sao chép; nhấn Ctrl+V trong khung chat để dán. Trình duyệt không thể tự dán hoặc gửi tin thay bạn.</p>
           <p role="status" className={copyStatus === 'manual' ? 'text-sm leading-6 text-muted' : 'sr-only'}>{copyStatus === 'manual' ? 'Không thể tự sao chép. Chọn nội dung đơn bên dưới để sao chép thủ công.' : ''}</p>
           <textarea ref={orderRef} className={copyStatus === 'manual' ? `${field} mt-2 min-h-32` : 'sr-only'} tabIndex={copyStatus === 'manual' ? 0 : -1} readOnly value={order} aria-label="Nội dung đơn hàng để gửi qua Zalo" />
-          <a className={`${accent} w-full sm:w-auto`} href={zalo} target="_blank" rel="noreferrer" onClick={openZaloWithOrder}><Icon name="chat" size={18} />Đặt Hàng <Icon name="diagonal" size={16} /></a>
+          <a className={`${accent} w-full sm:w-auto`} href={zalo} target="_blank" rel="noreferrer" onClick={(event) => {
+            const isTouchDevice = navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches
+            if (isTouchDevice && typeof navigator.share === 'function') {
+              event.preventDefault()
+              void shareOrder()
+            } else {
+              openZaloWithOrder()
+            }
+          }}><Icon name="chat" size={18} />Đặt Hàng <Icon name="diagonal" size={16} /></a>
         </div>
       </div>}
     </Modal>}
