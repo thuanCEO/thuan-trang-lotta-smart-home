@@ -42,6 +42,7 @@ type Variant = Product['variants'][number]
 type Line = { productId: string; variantId: string; quantity: number }
 type OrderItem = Line & { p: Product; v: Variant }
 type Recipient = { name: string; phone: string; address: string; note: string }
+const emptyRecipient: Recipient = { name: '', phone: '', address: '', note: '' }
 const zalo = 'https://zalo.me/0333888257'
 const money = (amount: number) => `${new Intl.NumberFormat('vi-VN').format(amount)} ₫`
 const normalize = (value: string) => value.toLowerCase().replace(/đ/g, 'd').normalize('NFD').replace(/[\u0300-\u036f]/g, '')
@@ -57,20 +58,7 @@ const premium = catalog.flatMap((p) => {
 const shell = 'mx-auto w-full max-w-[1328px] px-5 sm:px-8 lg:px-12'
 const accent = 'inline-flex min-h-12 items-center justify-center gap-2.5 rounded-lg bg-lime px-5 py-2.5 text-sm font-extrabold text-[#141a0a] transition hover:bg-[#ddffa4]'
 const secondary = 'inline-flex min-h-12 items-center justify-center gap-2.5 rounded-lg border border-line px-4 py-2.5 text-sm font-bold text-ink transition hover:border-lime hover:text-lime'
-const field = 'min-h-12 w-full rounded-lg border border-line bg-base px-3 py-2.5 text-sm text-ink placeholder:text-muted'
-const localKey = 'thu-an-trang-cart-v1'
-
-function initialCart(): Line[] {
-  try {
-    const saved = JSON.parse(localStorage.getItem(localKey) ?? '[]')
-    if (!Array.isArray(saved)) return []
-    return saved.flatMap((line: Line) => {
-      const v = catalog.find((p) => p.id === line?.productId)?.variants.find((v) => v.id === line.variantId)
-      if (!v?.stock || !Number.isInteger(line.quantity) || line.quantity < 1) return []
-      return [{ ...line, quantity: Math.min(line.quantity, v.stock) }]
-    })
-  } catch { return [] }
-}
+const field = 'min-h-12 w-full rounded-lg border border-line bg-base px-3 py-2.5 text-sm text-ink placeholder:text-muted transition focus:border-lime focus:ring-2 focus:ring-lime/20'
 
 function Image({ src, alt, className = '', eager = false, fallback }: { src: string; alt: string; className?: string; eager?: boolean; fallback?: string }) {
   const [failed, setFailed] = useState<{ src: string; fallback: boolean } | null>(null)
@@ -88,7 +76,7 @@ function Brand() {
   </a>
 }
 
-function Modal({ title, close, children }: { title: string; close: () => void; children: ReactNode }) {
+function Modal({ title, close, children, wide = false }: { title: string; close: () => void; children: ReactNode; wide?: boolean }) {
   const ref = useRef<HTMLDialogElement>(null)
   const heading = useRef<HTMLHeadingElement>(null)
   useEffect(() => {
@@ -103,12 +91,27 @@ function Modal({ title, close, children }: { title: string; close: () => void; c
     if (ref.current) ref.current.scrollTop = 0
     heading.current?.focus({ preventScroll: true })
   }, [title])
-  return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={(e) => { e.preventDefault(); close() }} onClick={(e) => { if (e.target === e.currentTarget) close() }} className="fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] max-w-3xl overflow-y-auto rounded-2xl border border-line bg-panel text-ink shadow-2xl backdrop:bg-black/75">
+  return <dialog ref={ref} aria-labelledby="dialog-title" onCancel={(e) => { e.preventDefault(); close() }} onClick={(e) => { if (e.target === e.currentTarget) close() }} className={`fixed inset-0 m-auto max-h-[90dvh] w-[calc(100%-2rem)] ${wide ? 'max-w-4xl' : 'max-w-3xl'} overflow-y-auto rounded-2xl border border-line bg-panel text-ink shadow-2xl backdrop:bg-black/75`}>
     <div className="sticky top-0 z-10 flex items-center justify-between gap-4 border-b border-line bg-panel px-5 py-2 sm:px-7">
       <h2 ref={heading} tabIndex={-1} id="dialog-title" className="text-xl font-extrabold">{title}</h2><button className="grid size-11 place-items-center rounded-lg hover:bg-base" onClick={close} aria-label="Đóng"><Icon name="close" /></button>
     </div>
     <div className="p-5 sm:p-7">{children}</div>
   </dialog>
+}
+
+function OrderProgress({ step }: { step: 1 | 2 }) {
+  const steps = ['Thông tin nhận hàng', 'Xác nhận & gửi Zalo']
+  return <ol aria-label={`Tiến trình đặt hàng, bước ${step} trên 2`} className="grid grid-cols-2 gap-2">
+    {steps.map((label, index) => {
+      const number = index + 1
+      const active = number === step
+      const complete = number < step
+      return <li key={label} aria-current={active ? 'step' : undefined} className={`flex min-w-0 items-center gap-2 rounded-lg border px-3 py-2.5 text-sm font-bold ${active ? 'border-lime bg-[#252d20] text-ink' : 'border-line bg-base text-muted'}`}>
+        <span className={`grid size-7 shrink-0 place-items-center rounded-full text-xs font-extrabold ${active || complete ? 'bg-lime text-[#141a0a]' : 'bg-panel text-muted'}`}>{complete ? <Icon name="check" size={15} /> : number}</span>
+        <span className="min-w-0 leading-5">{label}</span>
+      </li>
+    })}
+  </ol>
 }
 
 function Detail({ product, initialVariant, add }: { product: Product; initialVariant?: string; add: (p: Product, v: Variant) => void }) {
@@ -228,7 +231,7 @@ function OrderSummary({ items, total }: { items: OrderItem[]; total: number }) {
   const units = items.reduce((sum, { quantity }) => sum + quantity, 0)
   return <section aria-label="Tóm tắt đơn hàng" className="min-w-0 overflow-hidden rounded-xl border border-line bg-base">
     <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-b border-line px-4 py-3">
-      <h3 className="text-base font-extrabold">Sản phẩm đã chọn</h3>
+      <h3 className="text-[1rem] font-extrabold text-ink">Sản phẩm đã chọn</h3>
       <span className="text-sm text-muted">{units} sản phẩm</span>
     </div>
     <ul className="max-h-72 divide-y divide-line overflow-y-auto px-4">
@@ -253,17 +256,16 @@ export default function App() {
   const [query, setQuery] = useState('')
   const [sort, setSort] = useState('featured')
   const [limit, setLimit] = useState(12)
-  const [cart, setCart] = useState(initialCart)
+  const [cart, setCart] = useState<Line[]>([])
   const [view, setView] = useState<'cart' | 'checkout' | 'send' | 'contact' | null>(null)
   const [detail, setDetail] = useState<{ product: Product; variant?: string } | null>(null)
   const [menu, setMenu] = useState(false)
   const [status, setStatus] = useState('')
   const [order, setOrder] = useState('')
-  const [recipient, setRecipient] = useState<Recipient>({ name: '', phone: '', address: '', note: '' })
+  const [recipient, setRecipient] = useState<Recipient>(emptyRecipient)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'copied' | 'manual'>('idle')
   const orderRef = useRef<HTMLTextAreaElement>(null)
 
-  useEffect(() => { try { localStorage.setItem(localKey, JSON.stringify(cart)) } catch { /* session state still works */ } }, [cart])
   useEffect(() => {
     if (!status) return
     const timer = window.setTimeout(() => setStatus(''), 3600)
@@ -302,7 +304,7 @@ export default function App() {
   function change(line: Line, quantity: number) {
     setCart((prev) => prev.flatMap((item) => item.productId === line.productId && item.variantId === line.variantId ? quantity > 0 ? [{ ...item, quantity }] : [] : [item]))
   }
-  async function copyOrder() {
+  async function copyOrder(): Promise<boolean> {
     const input = orderRef.current
     if (input) {
       const active = document.activeElement
@@ -313,12 +315,41 @@ export default function App() {
         if (document.execCommand('copy')) {
           if (active instanceof HTMLElement) active.focus({ preventScroll: true })
           setCopyStatus('copied')
-          return
+        return true
         }
       } catch { /* fall back to the Clipboard API */ }
       if (active instanceof HTMLElement) active.focus({ preventScroll: true })
     }
-    try { await navigator.clipboard.writeText(order); setCopyStatus('copied') } catch { setCopyStatus('manual') }
+    try { await navigator.clipboard.writeText(order); setCopyStatus('copied'); return true } catch { setCopyStatus('manual'); return false }
+  }
+  async function shareOrder() {
+    if (typeof navigator.share === 'function') {
+      try {
+        await navigator.share({ title: 'Đơn hàng Thuận Trang – Lotta Smart Home', text: order })
+        clearOrderData()
+        setStatus('Đã chia sẻ đơn. Nếu chọn Zalo, hãy xác nhận gửi trong ứng dụng.')
+        return
+      } catch (error) {
+        if (error instanceof DOMException && error.name === 'AbortError') return
+      }
+    }
+    await copyOrder()
+  }
+  function clearOrderData() {
+    setCart([])
+    setRecipient(emptyRecipient)
+    setOrder('')
+    setCopyStatus('idle')
+    setView(null)
+  }
+  function openZaloWithOrder() {
+    void copyOrder().then((copied) => {
+      if (copied) clearOrderData()
+    })
+  }
+  function closeOrderFlow() {
+    if (view === 'checkout' || view === 'send') clearOrderData()
+    else setView(null)
   }
 
   return <div className="min-h-screen bg-base text-ink">
@@ -414,7 +445,7 @@ export default function App() {
     <div role="status" className="pointer-events-none fixed bottom-5 left-5 z-30 max-w-[calc(100%-6rem)]">{status && <span className="flex items-center gap-2 rounded-lg border border-[#526241] bg-panel px-4 py-3 text-sm font-bold shadow-xl"><span className="text-lime"><Icon name="check" size={18} /></span>{status}</span>}</div>
 
     {detail && <Modal title="Chi tiết sản phẩm" close={() => setDetail(null)}><Detail key={detail.product.id} product={detail.product} initialVariant={detail.variant} add={add} /></Modal>}
-    {view && <Modal title={view === 'cart' ? 'Giỏ hàng của bạn' : view === 'checkout' ? 'Thông tin đặt hàng' : view === 'contact' ? 'Liên hệ qua Zalo' : 'Gửi đơn qua Zalo'} close={() => setView(null)}>
+    {view && <Modal title={view === 'cart' ? 'Giỏ hàng của bạn' : view === 'checkout' ? 'Thông tin đặt hàng' : view === 'contact' ? 'Liên hệ qua Zalo' : 'Gửi đơn qua Zalo'} close={closeOrderFlow} wide={view === 'checkout' || view === 'send'}>
       {view === 'contact' && <div className="grid justify-items-center gap-4 text-center"><p className="text-sm text-muted">Quét mã QR bằng Zalo để tìm Thuận Đỗ · 0333 888 257.</p><Image src="/zalo-qr.png" alt="Mã QR liên hệ Zalo Thuận Đỗ" className="aspect-square w-full max-w-60 rounded-lg bg-white" eager /><a href={zalo} target="_blank" rel="noreferrer" className={accent}><Icon name="chat" size={18} />Mở Zalo <Icon name="diagonal" size={16} /></a></div>}
       {view === 'cart' && (items.length ? <>
         <div className="divide-y divide-line">{items.map((item) => <div key={`${item.productId}-${item.variantId}`} className="flex flex-wrap items-center gap-3 py-4 first:pt-0">
@@ -436,18 +467,19 @@ export default function App() {
         const value = (key: string) => String(data.get(key) ?? '').trim()
         const next = { name: value('name'), phone: value('phone'), address: value('address'), note: value('note') }
         setRecipient(next)
-        setOrder(['Chào Thuận Trang – Lotta Smart Home, tôi muốn đặt hàng:', '', ...items.flatMap(({ p, v, quantity }) => [
+        setOrder(['ĐƠN ĐẶT HÀNG - THUẬN TRANG LOTTA SMART HOME', 'Gửi đến Zalo: Thuận Đỗ · 0333 888 257', '', ...items.flatMap(({ p, v, quantity }) => [
           `• ${p.title} [${p.id}]${v.name ? ` – ${v.name}` : ''} × ${quantity}: ${money(v.price * quantity)}`,
           `  Ảnh: ${new URL(assetUrl(p.images[0]), window.location.origin).href}`,
         ]), '', `Tạm tính: ${money(total)} (chưa gồm phí giao hàng)`, `Họ tên: ${next.name}`, `Điện thoại: ${next.phone}`, `Địa chỉ: ${next.address}`, ...(next.note ? [`Ghi chú: ${next.note}`] : []), '', 'Vui lòng xác nhận còn hàng, phí giao hàng và cách thanh toán.'].join('\n'))
         setCopyStatus('idle'); setView('send')
       }}>
-        <div className="grid items-start gap-5 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
-          <div className="grid min-w-0 gap-3.5">
-            <h3 className="text-base font-extrabold">Thông tin nhận hàng</h3>
-            <label className="grid gap-2 text-sm font-bold">Họ và tên <input className={field} name="name" defaultValue={recipient.name} autoComplete="name" required pattern=".*\S.*" /></label>
-            <label className="grid gap-2 text-sm font-bold">Số điện thoại <input className={field} name="phone" defaultValue={recipient.phone} type="tel" autoComplete="tel" required pattern="\+?[0-9][0-9 .\-]{7,18}[0-9]" /></label>
-            <label className="grid gap-2 text-sm font-bold">Địa chỉ nhận hàng <input className={field} name="address" defaultValue={recipient.address} autoComplete="street-address" required pattern=".*\S.*" /></label>
+        <OrderProgress step={1} />
+        <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
+          <div className="grid min-w-0 content-start gap-4 rounded-xl border border-line bg-[#171b17] p-4 sm:p-5">
+            <div><h3 className="text-[1rem] font-extrabold text-ink">Thông tin nhận hàng</h3><p className="mt-1 text-sm leading-5 text-muted">Nhập thông tin để cửa hàng xác nhận đơn và giao hàng. Thông tin chỉ giữ trong tab hiện tại, không lưu vào trình duyệt.</p></div>
+            <label className="grid gap-2 text-sm font-bold">Họ và tên<input className={field} name="name" defaultValue={recipient.name} autoComplete="name" placeholder="Ví dụ: Nguyễn Văn A" required pattern=".*\S.*" /></label>
+            <label className="grid gap-2 text-sm font-bold">Số điện thoại<input className={field} name="phone" defaultValue={recipient.phone} type="tel" inputMode="tel" autoComplete="tel" placeholder="Ví dụ: 0901 234 567" required pattern="\+?[0-9][0-9 .\-]{7,18}[0-9]" /></label>
+            <label className="grid gap-2 text-sm font-bold">Địa chỉ nhận hàng<input className={field} name="address" defaultValue={recipient.address} autoComplete="street-address" placeholder="Số nhà, đường, phường/xã, tỉnh/thành" required pattern=".*\S.*" /></label>
             <label className="grid gap-2 text-sm font-bold">Ghi chú <span className="sr-only">(không bắt buộc)</span><textarea className={field} name="note" defaultValue={recipient.note} placeholder="Không bắt buộc" rows={2} /></label>
           </div>
           <OrderSummary items={items} total={total} />
@@ -455,25 +487,31 @@ export default function App() {
         <div className="flex flex-wrap items-center justify-between gap-3 border-t border-line pt-4"><button type="button" className={secondary} onClick={() => setView('cart')}>Về giỏ hàng</button><button className={accent}>Xem lại đơn <Icon name="arrow" size={18} /></button></div>
       </form>}
       {view === 'send' && <div className="grid gap-5">
+        <OrderProgress step={2} />
         <div className="grid items-start gap-4 sm:grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)]">
           <OrderSummary items={items} total={total} />
           <div className="grid min-w-0 gap-3">
-            <section className="rounded-xl border border-line px-4 py-3" aria-label="Người nhận">
-              <h3 className="text-base font-extrabold">Người nhận</h3>
+            <section className="rounded-xl border border-line bg-base p-4" aria-label="Thông tin nhận hàng">
+              <h3 className="text-[1rem] font-extrabold text-ink">Thông tin nhận hàng</h3>
               <p className="mt-2 text-sm leading-6 break-words">{recipient.name} · {recipient.phone}</p>
               <p className="text-sm leading-6 break-words text-muted">{recipient.address}</p>
               {recipient.note && <p className="mt-1 text-sm leading-6 break-words text-muted">Ghi chú: {recipient.note}</p>}
             </section>
-            <section className="flex items-center gap-3 rounded-xl border border-line px-3 py-3" aria-label="Quét mã QR Zalo">
-              <Image src="/zalo-qr.png" alt="Mã QR liên hệ Zalo Thuận Đỗ" className="size-24 shrink-0 rounded-md bg-white sm:size-22" eager />
-              <div><h3 className="text-sm font-extrabold">Quét mã QR Zalo</h3><p className="mt-1 text-sm leading-5 text-muted">Thuận Đỗ<br />0333 888 257</p></div>
+            <section className="flex items-center gap-3 rounded-xl border border-line bg-base p-3" aria-label="Quét mã QR Zalo">
+              <Image src="/zalo-qr.png" alt="Mã QR liên hệ Zalo Thuận Đỗ" className="size-20 shrink-0 rounded-md bg-white" eager />
+              <div><h3 className="text-sm font-extrabold">Zalo Thuận Đỗ</h3><p className="mt-1 text-sm leading-5 text-muted">Quét mã hoặc mở chat<br />0333 888 257</p></div>
             </section>
           </div>
         </div>
-        <div className="border-t border-line pt-4">
-          <p className="mb-3 text-sm leading-6 text-muted">Đặt hàng sẽ sao chép đơn kèm link ảnh và mở Zalo. Sau đó, dán đơn vào khung chat và bấm <strong className="text-ink">Gửi</strong>.</p>
-          <div className="flex flex-wrap gap-3"><a className={`${accent} min-w-36 flex-1 sm:flex-none`} href={zalo} target="_blank" rel="noreferrer" onClick={() => { void copyOrder() }}><Icon name="chat" size={18} />Đặt hàng <Icon name="diagonal" size={16} /></a><button className={secondary} onClick={copyOrder}>Sao chép đơn</button><button className="min-h-11 px-2 text-sm font-bold text-muted hover:text-lime" onClick={() => setView('checkout')}>Sửa thông tin</button></div>
-          <p role="status" className={copyStatus === 'idle' ? 'sr-only' : 'mt-3 text-sm leading-6 text-muted'}>{copyStatus === 'copied' ? 'Đã sao chép đơn. Dán và gửi trong Zalo để cửa hàng nhận được.' : copyStatus === 'manual' ? 'Trình duyệt không cho phép tự sao chép. Chọn nội dung bên dưới để sao chép thủ công.' : ''}</p>
+        <div className="grid gap-3 border-t border-line pt-4">
+          <p className="text-sm leading-6 text-muted">Chọn <strong className="text-ink">Chia sẻ đơn</strong>, sau đó chọn Zalo và người nhận. Bạn vẫn cần xác nhận gửi trong Zalo. Nếu thiết bị không hỗ trợ chia sẻ, mở chat sẽ tự sao chép nội dung để dán.</p>
+          <div className="flex flex-wrap items-center gap-2.5">
+            <button className={`${accent} flex-1 sm:flex-none`} onClick={() => { void shareOrder() }}><Icon name="chat" size={18} />Chia sẻ đơn</button>
+            <a className={secondary} href={zalo} target="_blank" rel="noreferrer" onClick={openZaloWithOrder}>Mở Zalo & sao chép đơn <Icon name="diagonal" size={16} /></a>
+            <button className="min-h-11 px-2 text-sm font-bold text-muted hover:text-lime" onClick={copyOrder}>Sao chép đơn</button>
+            <button className="min-h-11 px-2 text-sm font-bold text-muted hover:text-lime" onClick={() => setView('checkout')}>Sửa thông tin</button>
+          </div>
+          <p role="status" className={copyStatus === 'idle' ? 'sr-only' : 'text-sm leading-6 text-muted'}>{copyStatus === 'copied' ? 'Đã sao chép đơn. Dán vào cuộc trò chuyện Zalo rồi nhấn Gửi.' : copyStatus === 'manual' ? 'Không thể tự sao chép. Chọn nội dung đơn bên dưới để sao chép thủ công.' : ''}</p>
           <textarea ref={orderRef} className={copyStatus === 'manual' ? `${field} mt-2 min-h-32` : 'sr-only'} tabIndex={copyStatus === 'manual' ? 0 : -1} readOnly value={order} aria-label="Nội dung đơn hàng để gửi qua Zalo" />
         </div>
       </div>}
