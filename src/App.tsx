@@ -58,6 +58,12 @@ const premium = catalog.flatMap((p) => {
   const v = p.variants.reduce<Variant | undefined>((top, option) => option.stock > 0 && (!top || option.price > top.price) ? option : top, undefined)
   return v ? [{ p, v }] : []
 }).sort((a, b) => b.v.price - a.v.price).slice(0, 6)
+const heroSlides = [
+  { eyebrow: 'LOTTA SMART HOME', title: 'Nâng tầm tiện nghi', highlight: 'cho tổ ấm.', text: 'Từ sen tắm đến vòi rửa, chọn thiết bị phù hợp cho căn bếp và phòng tắm bạn dùng mỗi ngày.', image: '/hero.webp', imageAlt: '', kind: 'background', category: 'all', action: 'Khám phá sản phẩm' },
+  { eyebrow: 'CHỌN MUA DỄ DÀNG', title: 'Thông tin rõ ràng', highlight: 'dễ chọn đúng mẫu.', text: 'Xem ảnh, giá và từng phân loại trước khi chọn mua; thông tin hiển thị ngay trên trang sản phẩm.', image: '/products/57071422811.webp', imageAlt: 'Thông tin và các lựa chọn của bộ sen cây LOTTA', kind: 'product', category: 'tower', action: 'Xem sen cây tắm' },
+  { eyebrow: 'MIỄN PHÍ VẬN CHUYỂN', title: 'Giao hàng miễn phí', highlight: 'toàn quốc.', text: 'Chọn sản phẩm, nhập địa chỉ nhận hàng và gửi thông tin để cửa hàng xác nhận đơn.', image: '/products/57319767380.webp', imageAlt: 'Các lựa chọn chậu rửa chén cho không gian bếp', kind: 'product', category: 'all', action: 'Khám phá sản phẩm' },
+  { eyebrow: 'TƯ VẤN TRỰC TIẾP', title: 'Cần chọn đúng mẫu?', highlight: 'Nhắn Zalo với shop.', text: 'Trao đổi trực tiếp với Thuận Đỗ qua Zalo 0333 888 257 trước khi đặt hàng.', image: '/products/47967687948.webp', imageAlt: 'Bộ sen tắm và vòi xịt LOTTA', kind: 'product', category: 'all', action: 'Xem sản phẩm' },
+] as const
 const shell = 'mx-auto w-full max-w-[1328px] px-5 sm:px-8 lg:px-12'
 const accent = 'inline-flex min-h-12 items-center justify-center gap-2.5 rounded-lg bg-lime px-5 py-2.5 text-sm font-extrabold text-[#141a0a] transition hover:bg-[#ddffa4]'
 const secondary = 'inline-flex min-h-12 items-center justify-center gap-2.5 rounded-lg border border-line px-4 py-2.5 text-sm font-bold text-ink transition hover:border-lime hover:text-lime'
@@ -267,6 +273,8 @@ export default function App() {
   const [order, setOrder] = useState('')
   const [recipient, setRecipient] = useState<Recipient>(emptyRecipient)
   const [copyStatus, setCopyStatus] = useState<'idle' | 'manual'>('idle')
+  const [activeBanner, setActiveBanner] = useState(0)
+  const [bannerPaused, setBannerPaused] = useState(false)
   const orderRef = useRef<HTMLTextAreaElement>(null)
 
   useEffect(() => {
@@ -274,6 +282,12 @@ export default function App() {
     const timer = window.setTimeout(() => setStatus(''), 3600)
     return () => window.clearTimeout(timer)
   }, [status])
+
+  useEffect(() => {
+    if (bannerPaused || window.matchMedia('(prefers-reduced-motion: reduce)').matches) return
+    const timer = window.setInterval(() => setActiveBanner((current) => (current + 1) % heroSlides.length), 6500)
+    return () => window.clearInterval(timer)
+  }, [bannerPaused])
 
   const items = cart.flatMap((line) => {
     const p = catalog.find((p) => p.id === line.productId)
@@ -384,21 +398,48 @@ export default function App() {
     </header>
 
     <main>
-      <section className="relative isolate overflow-hidden border-b border-line bg-[#14191d]">
-        <Image src="/hero.webp" alt="" eager className="absolute inset-0 -z-20 size-full object-cover object-[center_43%]" />
-        <div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#101311_0%,#101311ed_29%,#10131182_58%,#10131110_100%)] max-sm:bg-[linear-gradient(90deg,#101311f8,#101311ba)]" />
-        <div className={`${shell} flex min-h-[455px] items-center py-14 lg:min-h-[483px]`}>
-          <div className="max-w-[680px]">
-            <p className="mb-5 inline-flex items-center gap-2.5 rounded-full border border-[#727d57] bg-[#20261d] px-3.5 py-1.5 text-[12px] font-extrabold tracking-[.14em] text-lime"><span className="size-1.5 rounded-full bg-lime" /> LOTTA SMART HOME</p>
-            <h1 className="text-[clamp(2.5rem,5.15vw,5rem)] leading-[1.04] font-extrabold tracking-[-.057em]">Nâng tầm tiện nghi<span className="mt-1 block text-lime">cho tổ ấm.</span></h1>
-            <p className="mt-5 max-w-[435px] text-[16px] leading-7 text-[#e0e3db]">Từ sen tắm đến vòi rửa, chọn thiết bị phù hợp cho căn bếp và phòng tắm bạn dùng mỗi ngày.</p>
-            <div className="mt-7 flex flex-wrap gap-3">
-              <a href="#san-pham" onClick={() => choose('all')} className={accent}>Khám phá sản phẩm <Icon name="arrow" size={19} /></a>
-              <a href={zalo} target="_blank" rel="noreferrer" className={`${secondary} border-[#777f71] bg-[#141813a6]`}><Icon name="chat" size={18} />Tư vấn qua Zalo</a>
+      <section role="region" aria-label="Banner giới thiệu cửa hàng" aria-roledescription="carousel" className="overflow-hidden border-b border-line bg-[#101311]">
+        <div className="overflow-hidden">
+          <div className="flex transition-transform duration-700 ease-in-out motion-reduce:transition-none" style={{ transform: `translateX(-${activeBanner * 100}%)` }}>
+            {heroSlides.map((slide, index) => {
+              const Heading = index === 0 ? 'h1' : 'h2'
+              const active = index === activeBanner
+              return <article key={slide.eyebrow} aria-roledescription="slide" aria-label={`Banner ${index + 1} trên ${heroSlides.length}`} aria-hidden={!active} inert={!active} className="relative isolate flex min-h-[455px] w-full shrink-0 items-center overflow-hidden bg-[#14191d] lg:min-h-[483px]">
+                {slide.kind === 'background'
+                  ? <><Image src={slide.image} alt="" eager={active} className="absolute inset-0 -z-20 size-full object-cover object-[center_43%]" /><div className="absolute inset-0 -z-10 bg-[linear-gradient(90deg,#101311_0%,#101311ed_29%,#10131182_58%,#10131110_100%)] max-sm:bg-[linear-gradient(90deg,#101311f8,#101311ba)]" /></>
+                  : <div className="absolute inset-0 -z-10 bg-[radial-gradient(ellipse_at_75%_50%,#293321_0%,#191d19_42%,#101311_100%)]" />}
+                <div className={`${shell} grid min-h-[455px] items-center gap-8 py-12 pb-16 lg:min-h-[483px] lg:py-14 ${slide.kind === 'product' ? 'md:grid-cols-[minmax(0,1fr)_minmax(220px,0.75fr)]' : ''}`}>
+                  <div className="max-w-[680px]">
+                    <p className="mb-5 inline-flex items-center gap-2.5 rounded-full border border-[#727d57] bg-[#20261d] px-3.5 py-1.5 text-[12px] font-extrabold tracking-[.14em] text-lime"><span className="size-1.5 rounded-full bg-lime" />{slide.eyebrow}</p>
+                    <Heading className="text-[clamp(2.5rem,5.15vw,5rem)] leading-[1.04] font-extrabold tracking-[-.057em]">{slide.title}<span className="mt-1 block text-lime">{slide.highlight}</span></Heading>
+                    <p className="mt-5 max-w-[435px] text-[16px] leading-7 text-[#e0e3db]">{slide.text}</p>
+                    <div className="mt-7 flex flex-wrap gap-3">
+                      <a href="#san-pham" onClick={() => choose(slide.category)} className={accent}>{slide.action} <Icon name="arrow" size={19} /></a>
+                      <a href={zalo} target="_blank" rel="noreferrer" className={`${secondary} border-[#777f71] bg-[#141813a6]`}><Icon name="chat" size={18} />Tư vấn qua Zalo</a>
+                    </div>
+                  </div>
+                  {slide.kind === 'product' && <div className="relative mx-auto hidden w-full max-w-[330px] md:block">
+                    <div className="absolute -inset-5 rounded-full bg-lime/10 blur-3xl" />
+                    <div className="relative overflow-hidden rounded-2xl border border-white/15 bg-white p-2 shadow-2xl">
+                      <Image src={slide.image} alt={slide.imageAlt} eager={active} className="aspect-square w-full rounded-xl object-contain" />
+                    </div>
+                  </div>}
+                </div>
+              </article>
+            })}
+          </div>
+        </div>
+        <div className="border-t border-line bg-[#111510]">
+          <div className={`${shell} flex min-h-14 items-center gap-1.5 sm:gap-2`}>
+            <button type="button" onClick={() => setActiveBanner((activeBanner - 1 + heroSlides.length) % heroSlides.length)} aria-label="Banner trước" className="grid size-9 place-items-center rounded-lg border border-line text-muted transition hover:border-lime hover:text-lime sm:size-10"><span className="rotate-180"><Icon name="arrow" size={18} /></span></button>
+            <button type="button" onClick={() => setActiveBanner((activeBanner + 1) % heroSlides.length)} aria-label="Banner tiếp theo" className="grid size-9 place-items-center rounded-lg border border-line text-muted transition hover:border-lime hover:text-lime sm:size-10"><Icon name="arrow" size={18} /></button>
+            <button type="button" onClick={() => setBannerPaused((paused) => !paused)} aria-label={bannerPaused ? 'Tiếp tục tự chuyển banner' : 'Tạm dừng tự chuyển banner'} aria-pressed={bannerPaused} className="grid size-9 place-items-center rounded-lg border border-line text-muted transition hover:border-lime hover:text-lime sm:size-10"><Icon name={bannerPaused ? 'play' : 'pause'} size={17} /></button>
+            <span className="mx-1 text-xs font-bold tracking-[.12em] text-muted">{String(activeBanner + 1).padStart(2, '0')} / {String(heroSlides.length).padStart(2, '0')}</span>
+            <div role="group" aria-label="Chọn banner" className="ml-1 flex items-center gap-1.5 sm:gap-2">
+              {heroSlides.map((slide, index) => <button key={slide.eyebrow} type="button" aria-label={`Hiển thị banner ${index + 1}: ${slide.eyebrow}`} aria-pressed={activeBanner === index} onClick={() => setActiveBanner(index)} className={`h-2.5 rounded-full transition-all ${activeBanner === index ? 'w-8 bg-lime' : 'w-2.5 bg-[#6b7165] hover:bg-[#aab39c]'}`} />)}
             </div>
           </div>
         </div>
-        <span className="absolute right-8 bottom-6 hidden items-center gap-3 text-[12px] font-bold tracking-[.16em] text-[#edf0e8] md:flex lg:right-12"><span className="h-px w-8 bg-lime" /> THUẬN TRANG · LOTTA</span>
       </section>
 
       <div className="border-b border-line bg-[#191d19]">
